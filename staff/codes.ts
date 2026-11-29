@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, gt, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, isNull, lte, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { otpCodes, otpFailures, otpRequests, otpTraffic, sessions, staff } from "../db/schema";
 import { getStaffLocale } from "./preferences";
 import { sessionToken } from "./session";
 import { normalizePhone, setting } from "./settings";
 import { sign } from "./signature";
-import { cancelVerification, checkVerification, startVerification } from "./verify";
+import { checkVerification, startVerification } from "./verify";
 
 type CodeRequest =
   | { kind: "invalid" }
@@ -49,7 +49,7 @@ async function recentFailures(tx: AuthTransaction, phone: string) {
   return row.total;
 }
 
-async function deliverVerification(phone: string, staffId: string, id: string) {
+async function deliverVerification(phone: string, staffId: string, id: string, replacedSid?: string | null) {
   try {
     await getDb().transaction(async tx => {
       await tx.execute(lockPhone(phone));
@@ -60,11 +60,7 @@ async function deliverVerification(phone: string, staffId: string, id: string) {
         gt(otpCodes.expiresAt, sql`clock_timestamp()`),
       ));
       if (!pending) return;
-      const [previous] = await tx.select({ sid: otpCodes.verificationSid }).from(otpCodes)
-        .where(and(eq(otpCodes.phone, phone), isNotNull(otpCodes.verificationSid)))
-        .orderBy(desc(otpCodes.createdAt)).limit(1);
-      if (previous?.sid) await cancelVerification(previous.sid);
-      const sid = await startVerification(phone);
+      const sid = await startVerification(phone, replacedSid);
       await tx.update(otpCodes).set({ verificationSid: sid }).where(eq(otpCodes.id, id));
     });
   } catch {
@@ -97,11 +93,13 @@ export async function requestSignInCode(input: unknown, clientIp = "127.0.0.1"):
 
     const id = randomUUID();
     const ttl = Math.min(10, setting("OTP_TTL_MINUTES", 10)) * 60000;
-    await tx.update(otpCodes).set({ consumedAt: now }).where(and(eq(otpCodes.phone, phone), isNull(otpCodes.consumedAt)));
+    const [replaced] = await tx.update(otpCodes).set({ consumedAt: now })
+      .where(and(eq(otpCodes.phone, phone), isNull(otpCodes.consumedAt)))
+      .returning({ sid: otpCodes.verificationSid });
     await tx.insert(otpCodes).values({
       id, phone, createdAt: now, expiresAt: new Date(+now + ttl),
     });
-    return { kind: "accepted", deliver: () => deliverVerification(phone, person.id, id) };
+    return { kind: "accepted", deliver: () => deliverVerification(phone, person.id, id, replaced?.sid) };
   });
 }
 

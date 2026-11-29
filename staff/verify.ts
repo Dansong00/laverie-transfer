@@ -27,22 +27,27 @@ async function start(to: string) {
   return { sid, reused: Array.isArray(data.send_code_attempts) && data.send_code_attempts.length > 1 };
 }
 
-// Verify can resend the same code while a challenge is pending. Cancel it
-// before starting a replacement, including after a staff disable/re-enable.
-export async function cancelVerification(sid: string) {
-  if (!verificationSid.test(sid)) throw new Error("Invalid verification reference");
-  const response = await post("Verifications/" + sid, { Status: "canceled" });
-  if (response.status !== 404 && !response.ok) throw new Error("Verification cancellation failed");
+// Cancellation is best-effort. Only a fresh start may supply the new challenge's SID.
+async function cancelVerification(sid: string) {
+  if (!verificationSid.test(sid)) return;
+  try {
+    const response = await post("Verifications/" + sid, { Status: "canceled" });
+    if (response.ok || response.status === 400 || response.status === 404) return;
+  } catch {
+    // A failed cancel can still have reached Verify.
+  }
+  console.warn("Staff verification cancellation unavailable");
 }
 
-export async function startVerification(to: string) {
+export async function startVerification(to: string, replacedSid?: string | null) {
+  if (replacedSid) await cancelVerification(replacedSid);
   const started = await start(to);
-  if (!started.reused) return started.sid;
+  if (!started.reused && started.sid !== replacedSid) return started.sid;
   // A previous start can reach Verify even if its response never reaches us.
   // Do not attach that already-delivered code to a fresh local challenge.
   await cancelVerification(started.sid);
   const fresh = await start(to);
-  if (fresh.reused || fresh.sid === started.sid) throw new Error("Expected a new verification");
+  if (fresh.reused || fresh.sid === started.sid || fresh.sid === replacedSid) throw new Error("Expected a new verification");
   return fresh.sid;
 }
 
