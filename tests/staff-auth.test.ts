@@ -188,6 +188,55 @@ test("replacement cancels the previous provider challenge", async () => {
   expect(latest.verification_sid).not.toBe(first);
 });
 
+test("a returning staff member gets a fresh verification without canceling the approved one", async () => {
+  await request();
+  expect(await verifySignInCode(phone, code)).toBeTruthy();
+  await pool.query("update otp_requests set requested_at=requested_at-interval '31 seconds'");
+  vi.mocked(fetch).mockClear();
+
+  expect(await request()).toBe("accepted");
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url).split("/").pop())).toEqual(["Verifications"]);
+  expect(sms).toHaveBeenCalledTimes(2);
+  expect(await verifySignInCode(phone, code)).toBeTruthy();
+});
+
+test("a replacement still starts when canceling the previous verification fails", async () => {
+  await request();
+  await pool.query("update otp_requests set requested_at=requested_at-interval '31 seconds'");
+  vi.mocked(fetch).mockRejectedValueOnce(new Error("Cancellation unavailable"));
+
+  expect(await request()).toBe("accepted");
+  // The provider first resends the pending challenge, then delivers a fresh one.
+  expect(sms).toHaveBeenCalledTimes(3);
+  expect(await verifySignInCode(phone, code)).toBeTruthy();
+});
+
+test("a terminal cancellation response still allows a new provider verification", async () => {
+  await request();
+  await pool.query("update otp_requests set requested_at=requested_at-interval '31 seconds'");
+  // Verify no longer has the pending challenge that is being replaced locally.
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 400 }))
+    .mockImplementation(verifyFixture(phone, sms));
+
+  await request();
+  expect(sms).toHaveBeenCalledTimes(2);
+  expect(await verifySignInCode(phone, code)).toBeTruthy();
+});
+
+test("a provider that keeps resending a superseded challenge cannot grant a session", async () => {
+  const transport = verifyFixture(phone, sms);
+  vi.mocked(fetch).mockImplementation((url, options) =>
+    String(url).includes("/Verifications/")
+      ? Promise.resolve(new Response(null, { status: 503 }))
+      : transport(url, options));
+  await request();
+  await pool.query("update otp_requests set requested_at=requested_at-interval '31 seconds'");
+
+  await request();
+  expect(sms).toHaveBeenCalledTimes(3);
+  expect(await verifySignInCode(phone, code)).toBeNull();
+});
+
 test("absent provider credentials cannot deliver or approve a code", async () => {
   await request();
   vi.stubEnv("TWILIO_AUTH_TOKEN", "");
