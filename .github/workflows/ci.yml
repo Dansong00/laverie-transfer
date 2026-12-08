@@ -44,6 +44,7 @@ jobs:
       - run: pnpm db:migrate
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: pnpm knip
       - run: pnpm test
       - run: pnpm check:invariants
       - run: pnpm build

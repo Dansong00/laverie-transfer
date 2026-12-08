@@ -1,0 +1,5 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "playwright": false,
+  "entry": ["e2e/**/*.spec.ts", "e2e/sms-inbox.mjs", "playwright.config.ts"]
+}
