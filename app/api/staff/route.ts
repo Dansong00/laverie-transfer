@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { DirectoryError, listStaff, saveStaffChange } from "../../../staff/directory";
 import { sessionCookie } from "../../../staff/session";
+import { sameOriginJsonRejection } from "../same-origin-json";
 
 async function respond(run: () => Promise<unknown>) {
   const headers = { "Cache-Control": "private, no-store" };
@@ -19,12 +20,9 @@ export function GET(request: NextRequest) {
 
 export function POST(request: NextRequest) {
   return respond(async () => {
-    // Only accept JSON. A cross-origin browser form cannot submit this content type.
-    if (request.headers.get("sec-fetch-site") === "cross-site")
-      throw new DirectoryError(403, "DIRECTORY_SAME_ORIGIN_REQUIRED");
-    if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
-      throw new DirectoryError(415, "DIRECTORY_JSON_REQUIRED");
-    }
+    const rejection = sameOriginJsonRejection(request);
+    if (rejection === "cross-site") throw new DirectoryError(403, "DIRECTORY_SAME_ORIGIN_REQUIRED");
+    if (rejection === "not-json") throw new DirectoryError(415, "DIRECTORY_JSON_REQUIRED");
     let input: unknown;
     try {
       input = await request.json();

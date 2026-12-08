@@ -2,14 +2,14 @@ import type { NextRequest } from "next/server";
 import { sessionCookie } from "../../../staff/session";
 import { BatchError } from "../../../transfer/commands";
 import { saveBatch } from "../../../transfer/planned";
+import { sameOriginJsonRejection } from "../same-origin-json";
 
 export async function POST(request: NextRequest) {
   const headers = { "Cache-Control": "private, no-store" };
   try {
-    if (request.headers.get("sec-fetch-site") === "cross-site")
-      throw new BatchError(403, "BATCH_SAME_ORIGIN_REQUIRED");
-    if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json")
-      throw new BatchError(415, "BATCH_JSON_REQUIRED");
+    const rejection = sameOriginJsonRejection(request);
+    if (rejection === "cross-site") throw new BatchError(403, "BATCH_SAME_ORIGIN_REQUIRED");
+    if (rejection === "not-json") throw new BatchError(415, "BATCH_JSON_REQUIRED");
     let input: unknown;
     try {
       input = await request.json();

@@ -1,0 +1,39 @@
+import { ESLint } from "eslint";
+import { expect, test } from "vitest";
+import { sameOriginJsonRejection } from "../app/api/same-origin-json";
+
+function headers(values: Record<string, string>) {
+  return { headers: new Headers(values) };
+}
+
+test("a cross-site request is rejected before its content type is considered", () => {
+  expect(sameOriginJsonRejection(headers({
+    "sec-fetch-site": "cross-site",
+    "content-type": "application/json",
+  }))).toBe("cross-site");
+});
+
+test("only an application/json body is accepted, including a charset parameter", () => {
+  expect(sameOriginJsonRejection(headers({ "content-type": "application/json; charset=utf-8" }))).toBeNull();
+  expect(sameOriginJsonRejection(headers({ "content-type": "text/plain" }))).toBe("not-json");
+  expect(sameOriginJsonRejection(headers({}))).toBe("not-json");
+});
+
+const unguarded = `export async function POST(request: Request) {
+  return Response.json(await request.json());
+}
+`;
+
+test("a new mutation route without the shared check fails lint", async () => {
+  const eslint = new ESLint({ cwd: process.cwd() });
+  const [result] = await eslint.lintText(unguarded, { filePath: "app/api/notes/route.ts" });
+  expect(result?.messages.map((message) => message.message)).toEqual([
+    "Call sameOriginJsonRejection() before reading a mutation body so a cross-site form cannot post. The Cents webhook is the only route that skips this, because Cents calls it from another site.",
+  ]);
+});
+
+test("the Cents webhook is the only POST allowed to skip the check", async () => {
+  const eslint = new ESLint({ cwd: process.cwd() });
+  const [result] = await eslint.lintText(unguarded, { filePath: "app/api/cents/webhook/route.ts" });
+  expect(result?.messages.filter((message) => message.severity === 2)).toEqual([]);
+});

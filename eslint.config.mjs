@@ -2,6 +2,28 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+const message =
+  "Call sameOriginJsonRejection() before reading a mutation body so a cross-site form cannot post. The Cents webhook is the only route that skips this, because Cents calls it from another site.";
+
+function callsSameOriginJson(node) {
+  if (!node || typeof node !== "object") return false;
+  if (
+    node.type === "CallExpression" &&
+    node.callee.type === "Identifier" &&
+    node.callee.name === "sameOriginJsonRejection"
+  ) return true;
+  for (const key of Object.keys(node)) {
+    if (key === "parent") continue;
+    const value = node[key];
+    if (Array.isArray(value)) {
+      if (value.some((item) => callsSameOriginJson(item))) return true;
+    } else if (value && typeof value === "object" && "type" in value && callsSameOriginJson(value)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const laverie = {
   rules: {
     "use-load-local-env": {
@@ -58,6 +80,27 @@ const laverie = {
         };
       },
     },
+    "require-same-origin-json": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: { requireSameOriginJson: message },
+      },
+      create(context) {
+        const filename = context.filename.replaceAll("\\", "/");
+        const guarded =
+          filename.includes("/app/api/") &&
+          filename.endsWith("/route.ts") &&
+          !filename.endsWith("/app/api/cents/webhook/route.ts");
+        if (!guarded) return {};
+        return {
+          FunctionDeclaration(node) {
+            if (node.id?.name !== "POST" || node.parent?.type !== "ExportNamedDeclaration") return;
+            if (!callsSameOriginJson(node.body)) context.report({ node: node.id, messageId: "requireSameOriginJson" });
+          },
+        };
+      },
+    },
   },
 };
 
@@ -75,6 +118,7 @@ const eslintConfig = defineConfig([
     rules: {
       "laverie/use-load-local-env": "error",
       "laverie/use-create-pool": "error",
+      "laverie/require-same-origin-json": "error",
     },
   },
 ]);
