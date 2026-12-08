@@ -1,4 +1,4 @@
-import { mappedStatus } from "./order-fields";
+import { isTerminalStatus } from "./order-fields";
 
 // Compare UTC timestamps at the same six-digit precision as Postgres timestamptz.
 export function sourceTimestamp(value: unknown): string | null {
@@ -14,19 +14,14 @@ export function sourceTimestamp(value: unknown): string | null {
 type SnapshotVersion = { status: string; sourceUpdatedAt: string | null };
 type EventVersion = { status: string; sourceUpdatedAt: string };
 
-function terminal(status: string | undefined) {
-  return status === "COMPLETED" || status === "CANCELLED";
-}
-
 export function applyCentsEvent(current: SnapshotVersion | undefined, event: EventVersion) {
   if (!current) return "applied";
   const previous = current.sourceUpdatedAt;
   if (previous !== null && event.sourceUpdatedAt < previous) return "stale";
-  // Snapshots from before status normalization may still contain Cents display labels.
-  const wasTerminal = terminal(mappedStatus(current.status));
+  const wasTerminal = isTerminalStatus(current.status);
   if (previous === event.sourceUpdatedAt) {
-    return terminal(event.status) && !wasTerminal ? "applied" : "stale";
+    return isTerminalStatus(event.status) && !wasTerminal ? "applied" : "stale";
   }
-  if (wasTerminal && !terminal(event.status)) return "needs_review";
+  if (wasTerminal && !isTerminalStatus(event.status)) return "needs_review";
   return "applied";
 }
