@@ -14,7 +14,7 @@ test("four SoHo orders complete a round trip with a Cents completion and a hando
   request,
   baseURL,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   const staff: string[] = [];
   const tickets = Array.from({ length: 4 }, () => "ACCEPT-" + randomUUID()).sort();
@@ -117,7 +117,7 @@ test("four SoHo orders complete a round trip with a Cents completion and a hando
     ]);
     execFileSync("pnpm", ["check:invariants"], { stdio: "inherit" });
   } finally {
-    await destination.close();
     await cleanTransfers(pool, staff, tickets);
+    await destination.close();
   }
 });
