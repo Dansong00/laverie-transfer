@@ -56,7 +56,7 @@ function summarize(batch: Batch, phaseCounts: Counts, received: boolean) {
     ready,
   };
 }
-export type BoardCard = ReturnType<typeof summarize>;
+type BoardCard = ReturnType<typeof summarize>;
 
 const recentlyReturnedDays = 7;
 

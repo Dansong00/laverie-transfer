@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
-export type MigrationVersion = {
+type MigrationVersion = {
   id: number;
   hash: string;
   createdAt: string;

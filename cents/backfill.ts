@@ -55,7 +55,3 @@ export async function insertBackfillRow(prepared: ReturnType<typeof prepareBackf
     return inserted.length ? "inserted" : "already_present";
   });
 }
-
-export function importBackfillRow(row: ReportRow, locations = reportLocations()) {
-  return insertBackfillRow(prepareBackfillRow(row, locations));
-}
