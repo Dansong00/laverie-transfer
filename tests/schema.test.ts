@@ -1,8 +1,8 @@
 import { openTransferStatuses } from "../cents/statuses";
+import { createPool } from "../db/client";
 import { listEligibleOrders } from "../db/eligible-orders";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -10,16 +10,7 @@ if (!databaseUrl) {
   throw new Error("DATABASE_URL is not set. See README.md.");
 }
 
-const pool = new pg.Pool({
-  connectionString: databaseUrl,
-  max: 2,
-  allowExitOnIdle: true,
-  connectionTimeoutMillis: 10_000,
-  query_timeout: 5_000,
-});
-pool.on("error", () => {
-  // The suite closes this pool. An idle disconnect must not crash the run.
-});
+const pool = createPool(databaseUrl, { max: 2 });
 
 const staffId = "11111111-1111-4111-8111-111111111111";
 const operationId = "22222222-2222-4222-8222-222222222222";

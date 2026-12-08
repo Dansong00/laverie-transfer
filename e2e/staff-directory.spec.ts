@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import pg from "pg";
+import { createPool } from "../db/client";
 import { directoryErrors } from "../i18n/directory-errors";
 import { confirmAction } from "./transfer-fixtures";
 import { t } from "../i18n";
@@ -10,7 +10,7 @@ test("admin can add staff, change a role, disable access and keep the last admin
   page,
   context,
 }) => {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = createPool(process.env.DATABASE_URL);
   const admin = randomUUID(),
     session = randomUUID();
   const phone = "+12125550184",

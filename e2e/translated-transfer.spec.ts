@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
-import pg from "pg";
+import { createPool } from "../db/client";
 import { batchErrors } from "../i18n/batch-errors";
 import { directoryErrors } from "../i18n/directory-errors";
 import { t } from "../i18n";
 import { cleanTransfers, confirmAction, signIn } from "./transfer-fixtures";
 
 test("Spanish staff screens preserve store, customer, ticket and handoff details", async ({ page, context }) => {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = createPool(process.env.DATABASE_URL);
   const staff: string[] = [];
   const ticket = "SO-" + randomUUID();
   const due = new Date("2026-12-02T03:30:00Z"); // Still December 1 in New York.

@@ -1,10 +1,10 @@
 import { readFile, rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import pg from "pg";
+import { createPool } from "../db/client";
 import { en } from "../i18n/en";
 
 test("staff can sign in from a text, refresh and sign out", async ({ page, context }) => {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = createPool(process.env.DATABASE_URL);
   const phone = "+12125550178";
   const inbox = process.env.LAVERIE_TEST_INBOX!;
   const { rows: [person] } = await pool.query(
@@ -67,7 +67,7 @@ test("staff can sign in from a text, refresh and sign out", async ({ page, conte
 });
 
 test("a limited first request stays on the mobile number step", async ({ page }) => {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = createPool(process.env.DATABASE_URL);
   const phone = "+12125550179";
   try {
     await pool.query("insert into otp_requests(phone,requested_at) values ($1, now())", [phone]);

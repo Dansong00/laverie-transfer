@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import pg from "pg";
+import { createPool } from "../db/client";
 import { t } from "../i18n";
 import { en } from "../i18n/en";
 import fixture from "../fixtures/order-created.json";
@@ -15,7 +15,7 @@ test("four SoHo orders complete a round trip with a Cents completion and a hando
   baseURL,
 }) => {
   test.setTimeout(120_000);
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = createPool(process.env.DATABASE_URL);
   const staff: string[] = [];
   const tickets = Array.from({ length: 4 }, () => "ACCEPT-" + randomUUID()).sort();
   const destination = await browser.newContext({ baseURL });
