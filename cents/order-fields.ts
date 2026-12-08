@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { openTransferStatuses } from "./statuses";
 
 export function storeMapping() {
   const raw: unknown = JSON.parse(process.env.CENTS_STORE_ALLOWLIST ?? "");
@@ -44,4 +45,12 @@ const statuses = new Map(Object.entries({
 
 export function mappedStatus(value: string) {
   return statuses.get(value.trim().toUpperCase().replace(/[\s-]+/g, "_"));
+}
+
+const openStatuses = new Set<string>(openTransferStatuses);
+
+export function isTerminalStatus(value: string | undefined) {
+  if (!value) return false;
+  const canonical = mappedStatus(value);
+  return canonical !== undefined && !openStatuses.has(canonical);
 }
