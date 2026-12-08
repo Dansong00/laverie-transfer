@@ -1,11 +1,7 @@
-import { existsSync } from "node:fs";
 import { defineConfig } from "vitest/config";
+import { loadLocalEnv } from "./db/load-env.mjs";
 
-for (const file of [".env.local", ".env"]) {
-  if (existsSync(file)) {
-    process.loadEnvFile(file);
-  }
-}
+loadLocalEnv();
 
 export default defineConfig({
   test: {
