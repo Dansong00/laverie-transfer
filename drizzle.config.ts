@@ -1,5 +1,5 @@
 import { defineConfig } from "drizzle-kit";
-import { loadLocalEnv } from "./db/load-env";
+import { loadLocalEnv } from "./db/load-env.mjs";
 
 loadLocalEnv();
 
