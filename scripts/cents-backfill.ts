@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { CsvError, parse } from "csv-parse";
 import { insertBackfillRow, prepareBackfillRow, reportLocations, ReportError, type ReportRow } from "../cents/backfill";
-import { loadLocalEnv } from "../db/load-env";
+import { loadLocalEnv } from "../db/load-env.mjs";
 
 const fields = new Map<string, keyof ReportRow>([
   ["order code", "orderCode"], ["location", "location"], ["status", "status"],
