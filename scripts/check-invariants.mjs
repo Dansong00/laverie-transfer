@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
+import { loadLocalEnv } from "../db/load-env.mjs";
 
 const checks = [
   {
@@ -170,11 +170,7 @@ function invokedDirectly() {
 }
 
 if (invokedDirectly()) {
-  for (const file of [".env.local", ".env"]) {
-    if (existsSync(file)) {
-      process.loadEnvFile(file);
-    }
-  }
+  loadLocalEnv();
 
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {

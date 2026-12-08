@@ -1,14 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+import { loadLocalEnv } from "./db/load-env.mjs";
 
-for (const file of [".env.local", ".env"]) {
-  if (existsSync(file)) {
-    process.loadEnvFile(file);
-  }
-}
+loadLocalEnv();
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
