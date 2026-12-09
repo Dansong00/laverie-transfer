@@ -1,18 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, beforeEach, vi } from "vitest";
 import * as client from "../../db/client";
 
 export function setupCentsTestDatabase() {
-  const parent = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const parent = client.createPool(process.env.DATABASE_URL);
   const name = "cents_test_" + randomUUID().replaceAll("-", "");
   const url = new URL(process.env.DATABASE_URL!);
   url.pathname = "/" + name;
   url.searchParams.delete("dbname");
   url.searchParams.delete("database");
-  const pool = new pg.Pool({ connectionString: url.toString() });
+  const pool = client.createPool(url.toString());
   let created = false;
   beforeAll(async () => {
     await parent.query(`CREATE DATABASE "${name}"`);

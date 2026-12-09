@@ -1,7 +1,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import pg from "pg";
 import { loadLocalEnv } from "../db/load-env.mjs";
+import { createPool } from "../db/pool.mjs";
 
 const checks = [
   {
@@ -178,14 +178,7 @@ if (invokedDirectly()) {
     process.exit(1);
   }
 
-  const pool = new pg.Pool({
-    connectionString,
-    max: 1,
-    connectionTimeoutMillis: 10_000,
-  });
-  pool.on("error", (error) => {
-    console.error("idle postgres client error", error.code ?? "unknown");
-  });
+  const pool = createPool(connectionString, { max: 1, query_timeout: 0 });
 
   try {
     const violations = await findInvariantViolations(pool);

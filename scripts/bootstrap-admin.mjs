@@ -1,5 +1,5 @@
 import { pathToFileURL } from "node:url";
-import pg from "pg";
+import { createPool } from "../db/pool.mjs";
 
 export async function bootstrapFirstAdmin(pool) {
   const phone = process.env.BOOTSTRAP_ADMIN_PHONE;
@@ -26,7 +26,7 @@ export async function bootstrapFirstAdmin(pool) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL before running first-admin setup.");
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = createPool(process.env.DATABASE_URL);
   try {
     await bootstrapFirstAdmin(pool);
     console.log("Created first admin.");

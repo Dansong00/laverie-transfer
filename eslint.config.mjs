@@ -30,6 +30,34 @@ const laverie = {
         };
       },
     },
+    "use-create-pool": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          useCreatePool:
+            "Use createPool() so an idle client error is logged and connection and query waits stay bounded. Do not construct pg.Pool directly.",
+        },
+      },
+      create(context) {
+        return {
+          NewExpression(node) {
+            const callee = node.callee;
+            const constructsPool =
+              callee.type === "MemberExpression" &&
+              !callee.computed &&
+              callee.property.type === "Identifier" &&
+              callee.property.name === "Pool" &&
+              callee.object.type === "Identifier" &&
+              callee.object.name === "pg";
+            if (!constructsPool) return;
+            const filename = context.filename.replaceAll("\\", "/");
+            if (filename.endsWith("/db/pool.mjs")) return;
+            context.report({ node, messageId: "useCreatePool" });
+          },
+        };
+      },
+    },
   },
 };
 
@@ -46,6 +74,7 @@ const eslintConfig = defineConfig([
     plugins: { laverie },
     rules: {
       "laverie/use-load-local-env": "error",
+      "laverie/use-create-pool": "error",
     },
   },
 ]);

@@ -2,8 +2,8 @@ import { sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { createPool } from "../db/client";
 import { readHealth } from "../db/health";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -11,16 +11,7 @@ if (!databaseUrl) {
   throw new Error("DATABASE_URL is not set. See README.md.");
 }
 
-const pool = new pg.Pool({
-  connectionString: databaseUrl,
-  max: 2,
-  allowExitOnIdle: true,
-  connectionTimeoutMillis: 10_000,
-  query_timeout: 5_000,
-});
-pool.on("error", () => {
-  // The suite closes this pool. An idle disconnect must not crash the run.
-});
+const pool = createPool(databaseUrl, { max: 2 });
 const db = drizzle(pool);
 const migrationsFolder = "./drizzle";
 
@@ -109,14 +100,9 @@ test("reports the database up with no migration version before migrations exist"
 });
 
 test("reports the database down when Postgres refuses the connection", async () => {
-  const closed = new pg.Pool({
-    connectionString: "postgresql://laverie:laverie@127.0.0.1:1/laverie",
+  const closed = createPool("postgresql://laverie:laverie@127.0.0.1:1/laverie", {
     connectionTimeoutMillis: 1000,
     max: 1,
-    allowExitOnIdle: true,
-  });
-  closed.on("error", () => {
-    // Refusal is asserted through readHealth.
   });
   try {
     const report = await readHealth(drizzle(closed));

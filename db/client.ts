@@ -1,23 +1,14 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import pg from "pg";
-
-const connectionTimeoutMillis = 10_000;
-const queryTimeoutMillis = 5_000;
+import type pg from "pg";
+import { createPool as openPool } from "./pool.mjs";
 
 let database: NodePgDatabase | undefined;
 
-export function createPool(connectionString: string): pg.Pool {
-  const pool = new pg.Pool({
-    connectionString,
-    max: 5,
-    allowExitOnIdle: true,
-    connectionTimeoutMillis,
-    query_timeout: queryTimeoutMillis,
-  });
-  pool.on("error", (error: Error & { code?: string }) => {
-    console.error("idle postgres client error", error.code ?? "unknown");
-  });
-  return pool;
+export function createPool(
+  connectionString: string | undefined,
+  options?: Omit<pg.PoolConfig, "connectionString">,
+): pg.Pool {
+  return openPool(connectionString, options);
 }
 
 export function getDb(): NodePgDatabase {

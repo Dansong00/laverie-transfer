@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
 import { loadLocalEnv } from "../db/load-env.mjs";
+import { createPool } from "../db/pool.mjs";
 
 loadLocalEnv();
 
@@ -11,14 +11,7 @@ if (!connectionString) {
   process.exit(1);
 }
 
-const pool = new pg.Pool({
-  connectionString,
-  max: 1,
-  connectionTimeoutMillis: 10_000,
-});
-pool.on("error", (error) => {
-  console.error("idle postgres client error", error.code ?? "unknown");
-});
+const pool = createPool(connectionString, { max: 1, query_timeout: 0 });
 
 try {
   await migrate(drizzle(pool), { migrationsFolder: "./drizzle" });

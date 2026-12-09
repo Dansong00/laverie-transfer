@@ -1,13 +1,13 @@
 import { mkdir } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import pg from "pg";
+import { createPool } from "../db/client";
 import { t } from "../i18n";
 import { cleanTransfers, confirmAction, signIn } from "./transfer-fixtures";
 
 for (const locale of ["en", "es"] as const) {
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     test(`walkthrough screens at ${viewport.width}px in ${locale}`, async ({ page, context }) => {
-      const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+      const pool = createPool(process.env.DATABASE_URL);
       const staff: string[] = [];
       const ticket = "VISUAL-1842";
       const phone = "+12125550184";

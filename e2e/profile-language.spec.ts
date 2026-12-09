@@ -1,6 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import pg from "pg";
+import { createPool } from "../db/client";
 import { en } from "../i18n/en";
 import { es } from "../i18n/es";
 import { cleanTransfers, signIn } from "./transfer-fixtures";
@@ -8,7 +8,7 @@ import { cleanTransfers, signIn } from "./transfer-fixtures";
 test("staff can save Spanish, see it on first render, and restore it on a fresh sign-in", async ({
   page, context, browser, baseURL,
 }) => {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = createPool(process.env.DATABASE_URL);
   const staff: string[] = [];
   const phone = "+12125550178";
   const inbox = process.env.LAVERIE_TEST_INBOX!;
