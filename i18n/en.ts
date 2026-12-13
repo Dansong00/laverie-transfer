@@ -95,6 +95,7 @@ export const en = {
   eventReturned: "marked it returned",
   eventPlanned: "planned the batch",
   eventMovedBack: "moved back to {phase} · {reason}",
+  eventMovedBackPlain: "moved back to {phase}",
   route: "Route",
   orderOnePhase: "Orders move one phase at a time. Send, receive, and return stay on the batch.",
   orderHistory: "Order history",

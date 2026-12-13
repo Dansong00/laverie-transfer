@@ -97,6 +97,7 @@ export const es = {
   eventReturned: "lo marcó como devuelto",
   eventPlanned: "planificó el lote",
   eventMovedBack: "lo movió atrás a {phase} · {reason}",
+  eventMovedBackPlain: "lo movió atrás a {phase}",
   route: "Ruta",
   orderOnePhase: "Los pedidos avanzan una fase a la vez. El envío, la recepción y la devolución se registran en el lote.",
   orderHistory: "Historial del pedido",

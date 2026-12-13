@@ -38,10 +38,14 @@ export type CustomerNameParts = {
 // Both writers share this so a webhook and a backfill store the same name.
 // lastName is the trimmed full last name. A blank last name stores nothing,
 // because a one-letter stand-in would look like a real surname.
+function presentName(value: unknown) {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed || undefined;
+}
+
 export function customerName(first: unknown, last: unknown): CustomerNameParts {
-  const firstName = typeof first === "string" ? first : undefined;
-  const trimmed = typeof last === "string" ? last.trim() : "";
-  const lastName = trimmed || undefined;
+  const firstName = presentName(first);
+  const lastName = presentName(last);
   return {
     firstName,
     lastName,

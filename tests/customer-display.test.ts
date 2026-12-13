@@ -4,10 +4,11 @@ import { customerAccessibleLabel, displayCustomerName } from "../cents/customer-
 
 test("customerName keeps the full last name and a derived initial", () => {
   expect(customerName(" Maya ", " Whitfield ")).toEqual({
-    firstName: " Maya ",
+    firstName: "Maya",
     lastName: "Whitfield",
     lastInitial: "W",
   });
+  expect(customerName("  ", "  ")).toEqual({ firstName: undefined, lastName: undefined, lastInitial: undefined });
   expect(customerName("June", "  ")).toEqual({ firstName: "June", lastName: undefined, lastInitial: undefined });
   expect(customerName(null, null)).toEqual({ firstName: undefined, lastName: undefined, lastInitial: undefined });
 });

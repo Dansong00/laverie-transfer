@@ -49,6 +49,18 @@ function redactBody(event: string, order: Record<string, unknown>, payload: Reco
   };
 }
 
+function nameColumns(customer: { firstName?: string; lastName?: string } | undefined) {
+  if (!customer) return {};
+  const name = customerName(customer.firstName, customer.lastName);
+  const columns: { customerFirstName?: string; customerLastName?: string; customerLastInitial?: string | null } = {};
+  if (name.firstName !== undefined) columns.customerFirstName = name.firstName;
+  if (name.lastName !== undefined) {
+    columns.customerLastName = name.lastName;
+    columns.customerLastInitial = name.lastInitial ?? null;
+  }
+  return columns;
+}
+
 function redactedCustomer(customer: Record<string, unknown>) {
   const name = customerName(customer.firstName, customer.lastName);
   const stored: { firstName?: string; lastName?: string } = {};
@@ -144,16 +156,22 @@ export async function ingestCentsEvent(rawBody: string, authHeader: string | nul
       const values = {
         status, centsOrderId: centsOrderId ?? current?.centsOrderId ?? null,
         dueAt,
-        customerFirstName: body.customer?.firstName ?? null,
-        customerLastName: body.customer?.lastName ?? null,
-        customerLastInitial: customerName(body.customer?.firstName, body.customer?.lastName).lastInitial ?? null,
         source: "webhook", sourceUpdatedAt: sql`${time}::timestamptz`,
         lastEventId: stored, updatedAt: receivedAt,
       };
+      // A status-only event has no customer object. Leave stored names alone
+      // instead of writing null over the card label.
+      const names = nameColumns(body.customer);
       if (current) {
-        await tx.update(centsOrders).set(values).where(orderKey);
+        await tx.update(centsOrders).set({ ...values, ...names }).where(orderKey);
       } else {
-        await tx.insert(centsOrders).values({ ...values, storeId: store, orderNumber, createdAt: receivedAt });
+        await tx.insert(centsOrders).values({
+          ...values,
+          customerFirstName: names.customerFirstName ?? null,
+          customerLastName: names.customerLastName ?? null,
+          customerLastInitial: names.customerLastInitial ?? null,
+          storeId: store, orderNumber, createdAt: receivedAt,
+        });
       }
     }
     return { stored, effect, reviewReason };

@@ -233,14 +233,24 @@ button.order-row.ord {
 .lock-lbl svg { width: 16px; height: 16px; }
 .lock-why { color: #4a4a4a; }
 .dock-pin {
-  position: sticky;
-  bottom: 0;
+  position: fixed;
   z-index: 5;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100vw, 560px);
+  box-sizing: border-box;
   background: hsl(var(--background));
   border-top: 1px solid hsl(var(--divider));
-  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   display: grid;
   gap: 8px;
+}
+.has-dock,
+.orders-screen:has(.dock-pin) { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
+.dock-btn { width: 100%; min-height: 56px; }
+@media (min-width: 760px) {
+  .app-shell:has(.orders-screen) .dock-pin { width: min(100vw, 980px); }
 }
 .batch-screen { scroll-padding-bottom: 140px; }
 .btn-hint { margin: 0; text-align: center; color: #4a4a4a; font-size: 14px; font-weight: 600; }

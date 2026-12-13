@@ -1,0 +1,111 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { createPool } from "../db/client";
+import { t } from "../i18n";
+import { en } from "../i18n/en";
+import { cleanTransfers, confirmAction, signIn } from "./transfer-fixtures";
+
+const reasonJoin = " — ";
+
+async function contrast(page: Page) {
+  const results = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+}
+
+test("Round 3 move-back, dock, history and return hint", async ({ page, context }) => {
+  const pool = createPool(process.env.DATABASE_URL);
+  const staff: string[] = [];
+  const first = "R3-2401";
+  const second = "R3-2402";
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    await signIn(context, pool, staff, "+12125550188");
+    await pool.query(
+      `insert into cents_orders
+        (store_id, order_number, status, source, customer_first_name, customer_last_name, customer_last_initial, created_at, updated_at)
+       values
+        ('soho',$1,'SUBMITTED','webhook','Dana','Whitfield','W',now(),now()),
+        ('soho',$2,'SUBMITTED','webhook','Tomas','Marchetti','M',now(),now())`,
+      [first, second],
+    );
+    await page.goto("/orders?store=soho");
+    await page.getByRole("checkbox", { name: "#" + first, exact: true }).check();
+    await page.getByRole("checkbox", { name: "#" + second, exact: true }).check();
+    await page.getByRole("button", { name: en.ordersCreatePlan }).click();
+    const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
+    await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendMany", { batch, count: 2 }));
+    await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
+    await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
+
+    const dock = page.locator(".dock-pin");
+    const receive = dock.getByRole("button", { name: en.boardMarkBatchReceived, exact: true });
+    await expect(receive).toBeVisible();
+    expect(await dock.evaluate(node => getComputedStyle(node).position)).toBe("fixed");
+    const box = await dock.boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.y + box!.height).toBeGreaterThan(820);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+    expect(await receive.evaluate(node => Number.parseFloat(getComputedStyle(node).minHeight))).toBeGreaterThanOrEqual(56);
+
+    const history = page.locator("details.acc");
+    await history.locator("> summary").click();
+    await expect(history).toHaveJSProperty("open", true);
+    const openHeader = await history.locator("> summary").evaluate(node => {
+      const slim = node.querySelector(".acc-slim");
+      const full = node.querySelector(".acc-full");
+      if (!slim || !full) return "";
+      if (getComputedStyle(slim).display === "none" || getComputedStyle(full).display !== "none") return "";
+      return (slim.textContent ?? "").replace(/\s+/g, " ").trim();
+    });
+    expect(openHeader).toMatch(/^Step \d+ of 7$/);
+    await contrast(page);
+
+    await confirmAction(page, en.boardMarkBatchReceived);
+    await page.locator("button.order-row").filter({ hasText: first }).click();
+    const order = page.getByRole("dialog");
+    await expect(order.getByRole("button", { name: en.boardStartProcessing })).toBeVisible();
+    await contrast(page);
+    await confirmAction(page, en.boardStartProcessing);
+
+    await page.locator("button.order-row").filter({ hasText: first }).click();
+    await page.getByRole("button", { name: en.moreOrderActions }).click();
+    await page.getByRole("menuitem", { name: en.boardBackToReceived }).click();
+    const moveBack = page.getByRole("dialog", { name: t("en", "moveBackTitle", { phase: en.phaseReceived }) });
+    await expect(moveBack.getByRole("button", { name: en.moveBack })).toBeDisabled();
+    await moveBack.getByRole("button", { name: en.reasonMislabeled }).click();
+    await expect(moveBack.getByRole("button", { name: en.moveBack })).toBeEnabled();
+    await expect(moveBack.getByLabel(en.moveBackNoteOptional)).toBeVisible();
+    await moveBack.getByRole("button", { name: en.reasonOther }).click();
+    await expect(moveBack.getByRole("button", { name: en.moveBack })).toBeDisabled();
+    await expect(moveBack.getByLabel(en.moveBackNoteRequired)).toBeVisible();
+    await moveBack.getByLabel(en.moveBackNoteRequired).fill("x".repeat(1200));
+    await expect(moveBack.getByLabel(en.moveBackNoteRequired)).toHaveValue("x".repeat(1000));
+    await moveBack.getByRole("button", { name: en.reasonMislabeled }).click();
+    const capped = 1000 - ("Mislabeled" + reasonJoin).length;
+    await expect(moveBack.getByLabel(en.moveBackNoteOptional)).toHaveValue("x".repeat(capped));
+    await moveBack.getByLabel(en.moveBackNoteOptional).fill("");
+    await expect(moveBack.getByRole("button", { name: en.moveBack })).toBeEnabled();
+    await contrast(page);
+    await moveBack.getByRole("button", { name: en.moveBack }).click();
+    await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
+
+    await page.locator("button.order-row").filter({ hasText: first }).click();
+    const returned = page.getByRole("dialog");
+    await returned.locator("details.acc > summary").click();
+    await expect(returned.locator(".exc .exc-tag")).toHaveText(en.exception);
+    await expect(returned.locator(".exc .ph")).toContainText(t("en", "movedBackTo", { phase: en.phaseReceived }));
+    await contrast(page);
+    await returned.getByRole("button", { name: en.close }).click();
+
+    await confirmAction(page, t("en", "boardStartProcessingMany", { count: 2 }));
+    await confirmAction(page, t("en", "boardMarkRemainingReady", { count: 2 }));
+    await page.locator("button.order-row").filter({ hasText: first }).click();
+    await expect(page.locator(".info-band")).toHaveCount(1);
+    await expect(page.locator(".info-band")).toContainText(t("en", "boardSendReturnOnce", { total: 2, ready: 2 }));
+    await page.getByRole("button", { name: en.close }).click();
+    await page.locator("button.order-row").filter({ hasText: second }).click();
+    await expect(page.locator(".info-band")).toHaveCount(0);
+  } finally {
+    await cleanTransfers(pool, staff, [first, second]);
+  }
+});

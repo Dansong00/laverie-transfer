@@ -118,7 +118,6 @@ async function BatchDetail({ id, store, admin, locale }: {
   const canCheck = atDestination && section && !["planned", "returning", "recently_returned"].includes(section);
   const destinationName = stores[detail.destination as StoreId];
   const showCount = section === "received" || section === "processing" || section === "ready_for_return" || section === "planned" || section === "returning" || section === "recently_returned";
-  const showBar = section === "received" || section === "processing" || section === "ready_for_return";
   const chipPhase = detail.derivedPhase ?? section;
   const listed = orders.map(({ membership, order }) => ({
     number: order.orderNumber,

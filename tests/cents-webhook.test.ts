@@ -102,6 +102,33 @@ test("three concurrent deliveries record three receipts, two duplicates and one 
   }]);
 });
 
+test("a newer status-only event keeps the stored customer name", async () => {
+  await deliver({});
+  const response = await POST(request({
+    event: "order_updated",
+    order: { ...fixture.order, status: "IN_PROGRESS", updatedAt: "2026-11-17T00:00:00.000002Z" },
+  }));
+  expect(response.status).toBe(200);
+  expect(await snapshots()).toMatchObject([{
+    status: "IN_PROGRESS",
+    customer_first_name: "Maya",
+    customer_last_name: "Testwell",
+    customer_last_initial: "T",
+  }]);
+  expect((await POST(request({
+    ...fixture,
+    event: "order_updated",
+    order: { ...fixture.order, status: "READY_FOR_PICKUP", updatedAt: "2026-11-17T00:00:00.000003Z" },
+    customer: { firstName: "  Maya  " },
+  }))).status).toBe(200);
+  expect(await snapshots()).toMatchObject([{
+    status: "READY_FOR_PICKUP",
+    customer_first_name: "Maya",
+    customer_last_name: "Testwell",
+    customer_last_initial: "T",
+  }]);
+});
+
 test("concurrent and late events preserve the latest snapshot independently per store", async () => {
   await Promise.all([
     deliver({ status: "IN_PROGRESS", updatedAt: "2026-11-17T00:00:00.000002Z" }),

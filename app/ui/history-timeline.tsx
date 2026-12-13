@@ -24,16 +24,17 @@ function actingStore(origin: string, destination: string, toPhase: string) {
 }
 
 function isMoveBack(entry: HistoryEntry) {
+  if (entry.handoff.action === "correctSentMembership" || entry.handoff.toPhase === "did_not_travel") return false;
   return entry.handoff.action === "stepBackOrder"
     || handoffPhases.indexOf(entry.handoff.toPhase) < handoffPhases.indexOf(entry.handoff.fromPhase);
 }
 
 function verb(locale: Locale, entry: HistoryEntry) {
   if (isMoveBack(entry)) {
-    return t(locale, "eventMovedBack", {
-      phase: phaseLabel(locale, entry.handoff.toPhase),
-      reason: entry.reason ?? "",
-    });
+    const phase = phaseLabel(locale, entry.handoff.toPhase);
+    return entry.reason
+      ? t(locale, "eventMovedBack", { phase, reason: entry.reason })
+      : t(locale, "eventMovedBackPlain", { phase });
   }
   const key: Record<string, MessageKey> = {
     startProcessing: "eventStarted",

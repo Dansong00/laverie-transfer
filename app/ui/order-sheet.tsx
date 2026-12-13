@@ -92,6 +92,6 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
       onClose={() => setView("order")} onConfirm={() => { if (!disabled) { close(); void submit(advance); } }} />}
     {view === "back" && back && <StepBackSheet chips title={t(locale, "moveBackTitle", { phase: phaseLabel(locale, backPhase) })} locale={locale} disabled={disabled}
       description={t(locale, "moveBackNeedReason", { from: phaseLabel(locale, phase), to: phaseLabel(locale, backPhase) })}
-      onClose={() => setView("order")} onSave={reason => { close(); void submit({ ...back, reason }); }} />}
+      onClose={() => setView("order")} onSave={reason => { void submit({ ...back, reason }); }} />}
   </>;
 }
