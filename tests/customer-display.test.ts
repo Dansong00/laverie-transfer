@@ -1,6 +1,17 @@
 import { expect, test } from "vitest";
+import { latestEvent, type HistoryEntry } from "../app/ui/history-timeline";
 import { customerName } from "../cents/order-fields";
 import { customerAccessibleLabel, displayCustomerName } from "../cents/customer-display";
+
+function handoff(action: string, fromPhase: string, toPhase: string, reason: string | null = null): HistoryEntry {
+  return {
+    staffName: "Nia Mensah",
+    reason,
+    handoff: {
+      action, fromPhase, toPhase, at: new Date("2026-12-01T16:00:00Z"),
+    },
+  } as HistoryEntry;
+}
 
 test("customerName keeps the full last name and a derived initial", () => {
   expect(customerName(" Maya ", " Whitfield ")).toEqual({
@@ -11,6 +22,15 @@ test("customerName keeps the full last name and a derived initial", () => {
   expect(customerName("  ", "  ")).toEqual({ firstName: undefined, lastName: undefined, lastInitial: undefined });
   expect(customerName("June", "  ")).toEqual({ firstName: "June", lastName: undefined, lastInitial: undefined });
   expect(customerName(null, null)).toEqual({ firstName: undefined, lastName: undefined, lastInitial: undefined });
+});
+
+test("did not travel is not described as a move-back", () => {
+  const missed = latestEvent("en", handoff("correctSentMembership", "sent", "did_not_travel"), "soho", "east_village");
+  expect(missed.line).toBe("Nia · SoHo Did not travel");
+  expect(missed.verb).not.toContain("moved back");
+  const plain = latestEvent("en", handoff("stepBackOrder", "processing", "received"), "soho", "east_village");
+  expect(plain.line).toBe("Nia · East Village moved back to Received");
+  expect(plain.line.endsWith(" ·")).toBe(false);
 });
 
 test("display uses the full last name large and the first name below", () => {

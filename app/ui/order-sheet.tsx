@@ -25,7 +25,7 @@ function Dots() {
 export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, showReturnHint, ready, total, latest, latestTime, advance, back, children }: Props) {
   const [view, setView] = useState<"closed" | "order" | "advance" | "back">("closed");
   const [menu, setMenu] = useState(false);
-  const { submit, busy, uncertain } = useBoardChanges();
+  const { submit, busy, uncertain, message } = useBoardChanges();
   const disabled = busy || uncertain;
   const close = () => { setMenu(false); setView("closed"); };
   const title = customerAccessibleLabel(number, name);
@@ -92,6 +92,8 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
       onClose={() => setView("order")} onConfirm={() => { if (!disabled) { close(); void submit(advance); } }} />}
     {view === "back" && back && <StepBackSheet chips title={t(locale, "moveBackTitle", { phase: phaseLabel(locale, backPhase) })} locale={locale} disabled={disabled}
       description={t(locale, "moveBackNeedReason", { from: phaseLabel(locale, phase), to: phaseLabel(locale, backPhase) })}
+      alert={message} uncertain={uncertain} recoverBusy={busy}
+      onRecover={() => { if (uncertain) void submit(); else window.location.reload(); }}
       onClose={() => setView("order")} onSave={reason => { void submit({ ...back, reason }); }} />}
   </>;
 }

@@ -8,6 +8,7 @@ import { Sheet } from "./sheet";
 type Props = {
   locale: Locale; title: string; description: string; disabled: boolean;
   onClose: () => void; onSave: (reason: string) => void; chips?: boolean;
+  alert?: string; uncertain?: boolean; recoverBusy?: boolean; onRecover?: () => void;
 };
 
 const reasons = ["reasonMislabeled", "reasonWrongOrder", "reasonOther"] as const satisfies readonly MessageKey[];
@@ -18,7 +19,7 @@ function noteLimit(chipLabel: string | undefined, other: boolean) {
   return Math.max(0, correctionReasonLimit - (chipLabel + reasonJoin).length);
 }
 
-export function StepBackSheet({ locale, title, description, disabled, onClose, onSave, chips = false }: Props) {
+export function StepBackSheet({ locale, title, description, disabled, onClose, onSave, chips = false, alert, uncertain = false, recoverBusy = false, onRecover }: Props) {
   const [reason, setReason] = useState("");
   const [chip, setChip] = useState<(typeof reasons)[number] | "">("");
   const [note, setNote] = useState("");
@@ -32,6 +33,12 @@ export function StepBackSheet({ locale, title, description, disabled, onClose, o
   const chipReady = saved.length > 0 && saved.length <= correctionReasonLimit
     && (chip === "reasonMislabeled" || chip === "reasonWrongOrder" || (other && trimmed.length > 0));
   return <Sheet open title={title} closeLabel={t(locale, "cancel")} onClose={onClose}>
+    {alert ? <div className="banner banner-warn" role="alert">
+      <p>{alert}</p>
+      <button type="button" className="btn btn-outline" disabled={recoverBusy} onClick={onRecover}>
+        {t(locale, uncertain ? "checkPending" : "refreshBatch")}
+      </button>
+    </div> : null}
     <p>{description}</p>
     {chips ? <form onSubmit={event => {
       event.preventDefault();

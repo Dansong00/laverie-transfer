@@ -129,6 +129,22 @@ test("a newer status-only event keeps the stored customer name", async () => {
   }]);
 });
 
+test.each([null, ""])("an explicit %s last name does not clear a stored name", async lastName => {
+  await deliver({});
+  const response = await POST(request({
+    event: "order_updated",
+    order: { ...fixture.order, status: "IN_PROGRESS", updatedAt: "2026-11-17T00:00:00.000004Z" },
+    customer: { firstName: "Maya", lastName },
+  }));
+  expect(response.status).toBe(200);
+  expect(await snapshots()).toMatchObject([{
+    status: "IN_PROGRESS",
+    customer_first_name: "Maya",
+    customer_last_name: "Testwell",
+    customer_last_initial: "T",
+  }]);
+});
+
 test("concurrent and late events preserve the latest snapshot independently per store", async () => {
   await Promise.all([
     deliver({ status: "IN_PROGRESS", updatedAt: "2026-11-17T00:00:00.000002Z" }),

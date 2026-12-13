@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool } from "../db/client";
+import { batchErrors } from "../i18n/batch-errors";
 import { t } from "../i18n";
 import { en } from "../i18n/en";
 import { cleanTransfers, confirmAction, signIn } from "./transfer-fixtures";
@@ -107,5 +108,49 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     await expect(page.locator(".info-band")).toHaveCount(0);
   } finally {
     await cleanTransfers(pool, staff, [first, second]);
+  }
+});
+
+test("a stale move-back shows the error inside the sheet and refresh recovers", async ({ page, context }) => {
+  const pool = createPool(process.env.DATABASE_URL);
+  const staff: string[] = [];
+  const ticket = "R3-409";
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    await signIn(context, pool, staff, "+12125550189");
+    await pool.query(
+      `insert into cents_orders
+        (store_id, order_number, status, source, customer_first_name, customer_last_name, customer_last_initial, created_at, updated_at)
+       values ('soho',$1,'SUBMITTED','webhook','Dana','Whitfield','W',now(),now())`,
+      [ticket],
+    );
+    await page.goto("/orders?store=soho");
+    await page.getByRole("checkbox", { name: "#" + ticket, exact: true }).check();
+    await page.getByRole("button", { name: en.ordersCreatePlan }).click();
+    const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
+    await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendOne", { batch }));
+    await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
+    await confirmAction(page, en.boardMarkBatchReceived);
+    await page.locator("button.order-row").filter({ hasText: ticket }).click();
+    await confirmAction(page, en.boardStartProcessing);
+    await page.locator("button.order-row").filter({ hasText: ticket }).click();
+    await page.getByRole("button", { name: en.moreOrderActions }).click();
+    await page.getByRole("menuitem", { name: en.boardBackToReceived }).click();
+    const moveBack = page.getByRole("dialog", { name: t("en", "moveBackTitle", { phase: en.phaseReceived }) });
+    await moveBack.getByRole("button", { name: en.reasonMislabeled }).click();
+    await moveBack.getByLabel(en.moveBackNoteOptional).fill("keep this note");
+    await pool.query("update batches set version = version + 1 where id = $1", [batch]);
+    await moveBack.getByRole("button", { name: en.moveBack }).click();
+    const alert = moveBack.getByRole("alert");
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText(batchErrors.BATCH_VERSION_CONFLICT.en);
+    await expect(moveBack.getByRole("button", { name: en.reasonMislabeled })).toHaveAttribute("aria-pressed", "true");
+    await expect(moveBack.getByLabel(en.moveBackNoteOptional)).toHaveValue("keep this note");
+    await alert.getByRole("button", { name: en.refreshBatch }).click();
+    await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("button.order-row").filter({ hasText: ticket })).toContainText(en.phaseProcessing);
+  } finally {
+    await cleanTransfers(pool, staff, [ticket]);
   }
 });
