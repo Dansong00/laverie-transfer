@@ -48,7 +48,9 @@ export async function insertBackfillRow(prepared: ReturnType<typeof prepareBackf
     const now = new Date();
     const inserted = await tx.insert(centsOrders).values({
       storeId: location.storeId, orderNumber, status, dueAt,
-      customerFirstName: name.firstName, customerLastInitial: name.lastInitial,
+      customerFirstName: name.firstName,
+      customerLastName: name.lastName,
+      customerLastInitial: name.lastInitial,
       source: "backfill", sourceUpdatedAt: null, createdAt: now, updatedAt: now,
     }).onConflictDoNothing()
       .returning({ orderNumber: centsOrders.orderNumber });

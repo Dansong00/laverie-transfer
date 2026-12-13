@@ -1,0 +1,1 @@
+ALTER TABLE "cents_orders" ADD COLUMN "customer_last_name" text;

@@ -32,6 +32,7 @@ export function listEligibleOrders(store: StoreId) {
     orderNumber: centsOrders.orderNumber,
     dueAt: centsOrders.dueAt,
     customerFirstName: centsOrders.customerFirstName,
+    customerLastName: centsOrders.customerLastName,
     customerLastInitial: centsOrders.customerLastInitial,
     isPersonalDetergent: centsOrders.isPersonalDetergent,
   }).from(centsOrders).where(eligibleAt(store, db)).orderBy(asc(centsOrders.dueAt), asc(centsOrders.orderNumber));

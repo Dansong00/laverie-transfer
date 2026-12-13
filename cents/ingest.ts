@@ -45,8 +45,16 @@ function redactBody(event: string, order: Record<string, unknown>, payload: Reco
         : undefined,
     })) : undefined,
     customer: isObject(payload.customer)
-      ? customerName(payload.customer.firstName, payload.customer.lastName) : undefined,
+      ? redactedCustomer(payload.customer) : undefined,
   };
+}
+
+function redactedCustomer(customer: Record<string, unknown>) {
+  const name = customerName(customer.firstName, customer.lastName);
+  const stored: { firstName?: string; lastName?: string } = {};
+  if (name.firstName !== undefined) stored.firstName = name.firstName;
+  if (name.lastName !== undefined) stored.lastName = name.lastName;
+  return stored;
 }
 
 export class InvalidCentsEvent extends Error {}
@@ -137,7 +145,8 @@ export async function ingestCentsEvent(rawBody: string, authHeader: string | nul
         status, centsOrderId: centsOrderId ?? current?.centsOrderId ?? null,
         dueAt,
         customerFirstName: body.customer?.firstName ?? null,
-        customerLastInitial: body.customer?.lastInitial ?? null,
+        customerLastName: body.customer?.lastName ?? null,
+        customerLastInitial: customerName(body.customer?.firstName, body.customer?.lastName).lastInitial ?? null,
         source: "webhook", sourceUpdatedAt: sql`${time}::timestamptz`,
         lastEventId: stored, updatedAt: receivedAt,
       };

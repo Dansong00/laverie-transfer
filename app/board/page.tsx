@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
+import { displayCustomerName } from "../../cents/customer-display";
 import { stores, type StoreId } from "../../db/eligible-orders";
 import { boardSections } from "../../db/schema";
 import { requestLocale, requestProfile } from "../../staff/request-profile";
@@ -158,13 +159,13 @@ async function BatchDetail({ id, store, admin, locale }: {
       <h2 className="group-label">{t(locale, "boardOrders")}</h2>
       <div className="card orders-card">
         {orders.length && !detail.batch.cancelledAt ? orders.map(({ membership, order }) => {
-          const { orderNumber, customerFirstName, customerLastInitial } = order;
+          const { orderNumber, customerFirstName, customerLastName, customerLastInitial } = order;
           const phase = membership.phase;
           const editable = atDestination && membership.active;
           const orderKey = { storeId: origin, orderNumber };
           const action = phase === "received" ? "startProcessing" : "markReady";
           return <OrderSheet key={membership.id} locale={locale} number={orderNumber}
-            name={[customerFirstName, customerLastInitial && customerLastInitial + "."].filter(Boolean).join(" ")}
+            name={displayCustomerName({ firstName: customerFirstName, lastName: customerLastName, lastInitial: customerLastInitial })}
             origin={stores[origin]} batch={id} phase={phase} detergent={order.isPersonalDetergent === true}
             advance={editable && (phase === "received" || phase === "processing") ? { ...command, action, orderKeys: [orderKey] } : undefined}
             back={editable && (phase === "processing" || phase === "ready_for_return") ? { ...correction, kind: "stepBackOrder", store, orderKey } : undefined}>

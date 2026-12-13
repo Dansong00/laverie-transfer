@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { customerAccessibleLabel, type CustomerDisplay } from "../../cents/customer-display";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import type { StoreAction, PhaseCorrection } from "../../transfer/commands";
@@ -10,7 +11,7 @@ import { StepBackSheet } from "./stepback-sheet";
 import { ConfirmSheet } from "./confirm-sheet";
 
 type Props = {
-  locale: Locale; number: string; name: string; batch: string; origin: string; phase: string; detergent: boolean;
+  locale: Locale; number: string; name: CustomerDisplay; batch: string; origin: string; phase: string; detergent: boolean;
   advance?: StoreAction; back?: Omit<Extract<PhaseCorrection, { kind: "stepBackOrder" }>, "reason">; children: ReactNode;
 };
 
@@ -19,13 +20,17 @@ export function OrderSheet({ locale, number, name, batch, origin, phase, deterge
   const { submit, busy, uncertain } = useBoardChanges();
   const disabled = busy || uncertain;
   const close = () => setView("closed");
-  const title = ["#" + number, name].filter(Boolean).join(" ");
+  const title = customerAccessibleLabel(number, name);
   const forwardLabel = t(locale, phase === "received" ? "boardStartProcessing" : "boardMarkReady");
   const backLabel = t(locale, phase === "processing" ? "boardBackToReceived" : "boardBackToProcessing");
   const badge = phase === "ready_for_return" ? "ready" : phase.replaceAll("_", "-");
   return <>
     <button className="order-row" aria-label={title} onClick={() => setView("order")}>
-      <span className="onum">#{number}</span><span className="name">{name}</span>
+      <span className="onum">#{number}</span>
+      <span className="name">
+        {name.primary && <span className="name-primary">{name.primary}</span>}
+        {name.secondary && <span className="name-secondary">{name.secondary}</span>}
+      </span>
       <span className={`badge badge-${badge}`}>{phaseLabel(locale, phase)}</span><span className="chev" aria-hidden="true">›</span>
     </button>
     {view === "order" && <Sheet open title={title} onClose={close} closeLabel={t(locale, phase === "processing" && back ? "cancel" : "close")}>
