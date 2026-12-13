@@ -57,7 +57,7 @@ for (const locale of ["en", "es"] as const) {
         await trip.click();
         await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
         await capture("batch");
-        await confirmAction(page, t(locale, "boardReceive"));
+        await confirmAction(page, t(locale, "boardMarkBatchReceived"));
         await expect(page.getByRole("button", { name: t(locale, "boardReceive") })).toHaveCount(0);
         await expect(page.getByRole("heading", { name: t(locale, "handoffHistory") })).toBeVisible();
         await page.locator("button.order-row").filter({ hasText: ticket }).click();

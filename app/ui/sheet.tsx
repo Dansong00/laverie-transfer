@@ -2,9 +2,9 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
-type Props = { open: boolean; onClose: () => void; title: string; closeLabel: string; children: ReactNode };
+type Props = { open: boolean; onClose: () => void; title: string; closeLabel: string; children: ReactNode; hideTitle?: boolean };
 
-export function Sheet({ open, onClose, title, closeLabel, children }: Props) {
+export function Sheet({ open, onClose, title, closeLabel, children, hideTitle = false }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useEffect(() => {
@@ -20,7 +20,7 @@ export function Sheet({ open, onClose, title, closeLabel, children }: Props) {
       const rect = event.currentTarget.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
     }}>
-    <h2 id={heading}>{title}</h2>
+    <h2 id={heading} className={hideTitle ? "sr-only" : undefined}>{title}</h2>
     {children}
     <button type="button" className="sheet-cancel" onClick={onClose}>{closeLabel}</button>
   </dialog>;

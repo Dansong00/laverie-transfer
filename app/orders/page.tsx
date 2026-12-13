@@ -97,7 +97,11 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
                       <label className="order-row selectable">
                         <input aria-label={"#" + order.orderNumber} className="check" type="checkbox" name="add" value={order.orderNumber} />
                         <strong className="onum">#{order.orderNumber}</strong>
-                        <NameLines name={displayCustomerName(order)} />
+                        <NameLines name={displayCustomerName({
+                          firstName: order.customerFirstName,
+                          lastName: order.customerLastName,
+                          lastInitial: order.customerLastInitial,
+                        })} />
                         {order.isPersonalDetergent && <span className="badge badge-hold">{t(locale, "personalDetergent")}</span>}
                         <small className="due">
                           {order.dueAt ? (

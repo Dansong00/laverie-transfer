@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { t, type Locale } from "../../i18n";
+import { phaseLabel } from "../../i18n/transfer";
 import type { StoreId } from "../../db/eligible-orders";
 import type { StoreAction, PhaseCorrection } from "../../transfer/commands";
 import { ConfirmSheet } from "../ui/confirm-sheet";
@@ -45,18 +46,25 @@ export function BoardChanges({ staffId, store, children, locale, batchId, replay
   </Changes.Provider>;
 }
 
-export function StoreButton({ command, label, outline = false, className = "" }: {
-  command: StoreAction; label: string; outline?: boolean; className?: string;
+type ConfirmOrder = { number: string; name: string; phase: string };
+
+export function StoreButton({ command, label, outline = false, className = "", prompt, orders }: {
+  command: StoreAction; label: string; outline?: boolean; className?: string; prompt?: string; orders?: ConfirmOrder[];
 }) {
   const { locale, submit, uncertain, busy } = useBoardChanges();
   const [open, setOpen] = useState(false);
   const disabled = uncertain || busy;
   return <>
     <button className={`${outline ? "btn btn-outline" : "btn"} ${className}`.trim()} type="button" disabled={disabled} onClick={() => setOpen(true)}>{label}</button>
-    {open && <ConfirmSheet open title={label} prompt={t(locale, "boardConfirmAction", { action: label, id: command.batchId })}
+    {open && <ConfirmSheet open title={label} prompt={prompt ?? t(locale, "boardConfirmAction", { action: label, id: command.batchId })}
       disabled={disabled} cancelLabel={t(locale, "cancel")} onClose={() => setOpen(false)}
       onConfirm={() => { if (!disabled) void submit(command); }}>
-      {"orderKeys" in command && <ul className="confirm-orders">
+      {orders && <ul className="cf-list">{orders.map(order => <li key={order.number}>
+        <span className="cf-num">#{order.number}</span>
+        <span className="cf-nm"><b>{order.name}</b></span>
+        <span className={`badge badge-${order.phase === "ready_for_return" ? "ready" : order.phase.replaceAll("_", "-")}`}>{phaseLabel(locale, order.phase)}</span>
+      </li>)}</ul>}
+      {!orders && "orderKeys" in command && <ul className="confirm-orders">
         {command.orderKeys.map(order => <li key={order.orderNumber}>#{order.orderNumber}</li>)}
       </ul>}
     </ConfirmSheet>}

@@ -59,7 +59,7 @@ function summarize(batch: Batch, phaseCounts: Counts, received: boolean) {
   };
 }
 
-export type CardActivity = {
+type CardActivity = {
   staffName: string;
   at: Date;
   toPhase: string;
