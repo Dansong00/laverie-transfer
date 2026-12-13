@@ -45,12 +45,14 @@ export function BoardChanges({ staffId, store, children, locale, batchId, replay
   </Changes.Provider>;
 }
 
-export function StoreButton({ command, label, outline = false }: { command: StoreAction; label: string; outline?: boolean }) {
+export function StoreButton({ command, label, outline = false, className = "" }: {
+  command: StoreAction; label: string; outline?: boolean; className?: string;
+}) {
   const { locale, submit, uncertain, busy } = useBoardChanges();
   const [open, setOpen] = useState(false);
   const disabled = uncertain || busy;
   return <>
-    <button className={outline ? "btn btn-outline" : "btn"} type="button" disabled={disabled} onClick={() => setOpen(true)}>{label}</button>
+    <button className={`${outline ? "btn btn-outline" : "btn"} ${className}`.trim()} type="button" disabled={disabled} onClick={() => setOpen(true)}>{label}</button>
     {open && <ConfirmSheet open title={label} prompt={t(locale, "boardConfirmAction", { action: label, id: command.batchId })}
       disabled={disabled} cancelLabel={t(locale, "cancel")} onClose={() => setOpen(false)}
       onConfirm={() => { if (!disabled) void submit(command); }}>

@@ -46,6 +46,8 @@ export const en = {
   boardLoading: "Loading transfer board…",
   boardBackToStore: "Back to {store} board",
   boardCreateTransfer: "Create Transfer",
+  boardReviewSend: "Review & send",
+  boardByActor: "by {name} · {time}",
   boardHiddenSections: "All sections are hidden. Choose sections to show above.",
   boardArriving: "Arriving",
   boardReturning: "Returning",

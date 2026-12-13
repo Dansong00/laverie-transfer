@@ -15,6 +15,7 @@ import { boardSections } from "../../db/schema";
 import { requestLocale, requestProfile } from "../../staff/request-profile";
 import { getStaffPreferences } from "../../staff/preferences";
 import { getBatch, listBatchesForStore, type Section } from "../../transfer/board";
+import { BatchCard } from "./batch-card";
 import { BoardChanges, TravelCorrection, StoreButton } from "./store-actions";
 import { BoardRefresh, SectionFilter } from "./controls";
 
@@ -76,37 +77,8 @@ async function Sections({ store, staffId, locale }: { store: StoreId; staffId: s
   const { cards, visible, updatedAt } = await boardSnapshot(store, staffId);
   const groups = boardSections.map(id => {
     const items = cards.filter(card => card.section === id);
-    const content = items.length ? <ul className="board-batches">
-      {items.map(card => {
-        const metaId = "meta-" + card.id;
-        return <li key={card.id}>
-          <Link className="batch-row" aria-label={card.id} aria-describedby={metaId}
-            href={`/board?store=${store}&batch=${encodeURIComponent(card.id)}`}>
-            <span className="batch-id">{card.id}</span>
-            {card.ready > 0 && card.ready < card.total && <span className="badges"><span className="count-chip">
-              {t(locale, "boardReadyCount", { count: card.ready, total: card.total })}
-            </span></span>}
-            <span className="batch-meta" id={metaId}>
-              {stores[card.origin as StoreId]} → {stores[card.destination as StoreId]} · {t(locale, card.total === 1 ? "boardOneOrder" : "boardManyOrders", { count: card.total })}
-              {id === "recently_returned" && <> · <span>{t(locale, "boardReturnedCount", { count: card.phaseCounts.returned, total: card.total })}</span></>}
-              {id === "planned" && !card.total && <> · {t(locale, "emptyPlan")}</>}
-              {card.contentsChanged && <> · <span className="anomaly">{t(locale, "contentsChanged")}</span></>}
-            </span>
-          </Link>
-          {id === "arriving" && <div className="row-actions">
-            <StoreButton outline label={t(locale, "boardReceive")}
-              command={{
-                kind: "runAction",
-                action: "receive",
-                origin: card.origin as StoreId,
-                store,
-                batchId: card.id,
-                expectedVersion: card.version,
-              }}
-            />
-          </div>}
-        </li>;
-      })}
+    const content = items.length ? <ul className="bt-grid">
+      {items.map(card => <BatchCard key={card.id} card={card} store={store} locale={locale} />)}
     </ul> : <p className="empty-group">{t(locale, "boardNoBatches")}</p>;
     return { id, name: sectionLabel(locale, id), content };
   });

@@ -122,7 +122,7 @@ export function SectionFilter({ groups, visible, staffId, store, names, locale, 
       <div className="cta-row"><Link className="btn" href={"/orders?store=" + store}>{t(locale, "boardCreateTransfer")}</Link></div>
       {hiddenCount === groups.length && <p>{t(locale, "boardHiddenSections")}</p>}
       {groups.map(({ id, name, content }) => <section key={id} className="board-group" aria-label={name} hidden={!selected.includes(id)}>
-        <h2 className="group-label">{name}</h2><div className="card">{content}</div>
+        <h2 className="group-label">{name}</h2>{content}
       </section>)}
     </div>
     {result.status === "boardSectionsSaved" && <Toast key={result.count} message={t(locale, result.status)} />}

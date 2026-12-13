@@ -48,6 +48,8 @@ export const es = {
   boardLoading: "Cargando el tablero de traslados…",
   boardBackToStore: "Volver al tablero de {store}",
   boardCreateTransfer: "Crear traslado",
+  boardReviewSend: "Revisar y enviar",
+  boardByActor: "por {name} · {time}",
   boardHiddenSections: "Todas las secciones están ocultas. Elige arriba las que quieras mostrar.",
   boardArriving: "Por llegar",
   boardReturning: "De regreso",

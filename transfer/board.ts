@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import type { StoreId } from "../db/eligible-orders";
 import { batches, batchOrders, boardSections, centsOrders, handoffs, operations, staff } from "../db/schema";
@@ -54,8 +54,18 @@ function summarize(batch: Batch, phaseCounts: Counts, received: boolean) {
     phaseCounts,
     total,
     ready,
+    createdBy: batch.createdBy,
+    createdAt: batch.createdAt,
   };
 }
+
+export type CardActivity = {
+  staffName: string;
+  at: Date;
+  toPhase: string;
+  fromPhase: string;
+  action: string;
+};
 type BoardCard = ReturnType<typeof summarize>;
 
 const recentlyReturnedDays = 7;
@@ -102,7 +112,51 @@ export async function listBatchesForStore(store: StoreId) {
       continue;
     cards.push(card);
   }
-  return cards;
+  return withActivity(cards);
+}
+
+async function withActivity(cards: BoardCard[]) {
+  if (!cards.length) return cards.map(card => ({ ...card, activity: null as CardActivity | null }));
+  const db = getDb();
+  const ids = cards.map(card => card.id);
+  const handoffRows = await db.select({
+    batchId: handoffs.batchId,
+    toPhase: handoffs.toPhase,
+    fromPhase: handoffs.fromPhase,
+    action: handoffs.action,
+    at: handoffs.at,
+    staffName: staff.name,
+  }).from(handoffs)
+    .innerJoin(staff, eq(staff.id, handoffs.staffId))
+    .where(inArray(handoffs.batchId, ids))
+    .orderBy(desc(handoffs.at), desc(handoffs.id));
+  const latest = new Map<string, CardActivity>();
+  for (const row of handoffRows) {
+    if (latest.has(row.batchId)) continue;
+    latest.set(row.batchId, {
+      staffName: row.staffName,
+      at: row.at,
+      toPhase: row.toPhase,
+      fromPhase: row.fromPhase,
+      action: row.action,
+    });
+  }
+  const missing = cards.filter(card => !latest.has(card.id));
+  const creatorIds = [...new Set(missing.map(card => card.createdBy))];
+  const creators = creatorIds.length
+    ? await db.select({ id: staff.id, name: staff.name }).from(staff).where(inArray(staff.id, creatorIds))
+    : [];
+  const creatorName = new Map(creators.map(person => [person.id, person.name]));
+  return cards.map(card => ({
+    ...card,
+    activity: latest.get(card.id) ?? (creatorName.has(card.createdBy) ? {
+      staffName: creatorName.get(card.createdBy) ?? "",
+      at: card.createdAt,
+      toPhase: "planned",
+      fromPhase: "planned",
+      action: "create",
+    } : null),
+  }));
 }
 
 export async function getBatch(batchId: string) {
