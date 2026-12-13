@@ -11,6 +11,12 @@ type Props = {
 };
 
 const reasons = ["reasonMislabeled", "reasonWrongOrder", "reasonOther"] as const satisfies readonly MessageKey[];
+const reasonJoin = " — ";
+
+function noteLimit(chipLabel: string | undefined, other: boolean) {
+  if (other || !chipLabel) return correctionReasonLimit;
+  return Math.max(0, correctionReasonLimit - (chipLabel + reasonJoin).length);
+}
 
 export function StepBackSheet({ locale, title, description, disabled, onClose, onSave, chips = false }: Props) {
   const [reason, setReason] = useState("");
@@ -19,12 +25,12 @@ export function StepBackSheet({ locale, title, description, disabled, onClose, o
   const field = useId();
   const other = chip === "reasonOther";
   const noteLabel = t(locale, other ? "moveBackNoteRequired" : "moveBackNoteOptional");
-  const chipReady = chip === "reasonMislabeled" || chip === "reasonWrongOrder" || (other && note.trim().length > 0);
-  const saved = other
-    ? note.trim()
-    : note.trim()
-      ? `${t(locale, chip || "reasonOther")} — ${note.trim()}`
-      : chip ? t(locale, chip) : "";
+  const chipLabel = chip && !other ? t(locale, chip) : undefined;
+  const noteMax = noteLimit(chipLabel, other);
+  const trimmed = note.trim().slice(0, noteMax);
+  const saved = other ? trimmed : trimmed && chipLabel ? chipLabel + reasonJoin + trimmed : chipLabel ?? "";
+  const chipReady = saved.length > 0 && saved.length <= correctionReasonLimit
+    && (chip === "reasonMislabeled" || chip === "reasonWrongOrder" || (other && trimmed.length > 0));
   return <Sheet open title={title} closeLabel={t(locale, "cancel")} onClose={onClose}>
     <p>{description}</p>
     {chips ? <form onSubmit={event => {
@@ -34,12 +40,17 @@ export function StepBackSheet({ locale, title, description, disabled, onClose, o
       <span className="field-label" id={field + "-reason"}>{t(locale, "boardCorrectionReason")}</span>
       <div className="rchips" role="group" aria-labelledby={field + "-reason"}>
         {reasons.map(key => <button key={key} type="button" className={chip === key ? "rchip is-on" : "rchip"}
-          aria-pressed={chip === key} onClick={() => setChip(key)}>{t(locale, key)}</button>)}
+          aria-pressed={chip === key} onClick={() => {
+            const label = key === "reasonOther" ? undefined : t(locale, key);
+            const max = noteLimit(label, key === "reasonOther");
+            setChip(key);
+            setNote(current => current.slice(0, max));
+          }}>{t(locale, key)}</button>)}
       </div>
       <label className="field-label" htmlFor={field}>{noteLabel}</label>
-      <input id={field} className="input note-input" maxLength={correctionReasonLimit} value={note}
+      <input id={field} className="input note-input" maxLength={noteMax} value={note}
         required={other} aria-label={noteLabel} placeholder={noteLabel}
-        onChange={event => setNote(event.target.value)} />
+        onChange={event => setNote(event.target.value.slice(0, noteMax))} />
       <button className="btn btn-ink" disabled={disabled || !chipReady}>{t(locale, "moveBack")}</button>
     </form> : <form onSubmit={event => {
       event.preventDefault();
