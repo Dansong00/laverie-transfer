@@ -1,0 +1,131 @@
+/* Round 3 visual system. Loaded last so it wins over the C2 sizes.
+   Brand orange stays on the bar, the store band, status dots and the wordmark.
+   Text, buttons, links and titles use --primary-ink. */
+
+.sample-banner,
+.field-label,
+.group-label,
+.badge,
+.dock-copy,
+.staff-actions .btn,
+.order-pills .badge {
+  font-size: 13px;
+}
+
+.batch-meta,
+.flow-sub,
+.locked-note,
+.step-who,
+.when,
+.row-meta,
+.row-due,
+.row-due span,
+.note,
+.staff-meta,
+.staff-row small,
+.correction,
+.correction strong,
+.correction .when,
+.correction-callout strong,
+.handoff-orders,
+.handoff-step small,
+.handoff-date,
+.history-card .step-who,
+.history-card .when,
+.history-card .step-phase,
+.pin-hint,
+.session,
+.updated,
+.store-kicker,
+.resend,
+.btn-quiet {
+  font-size: 14px;
+}
+
+.batch-meta,
+.step-who,
+.when,
+.updated,
+.flow-sub,
+.note {
+  font-weight: 600;
+}
+
+.group-label,
+.badge,
+.field-label,
+.step-phase {
+  font-weight: var(--w-label);
+}
+
+.step-phase { font-size: 16px; }
+.onum, .order-row .onum { font-weight: var(--w-strong); }
+
+.e2e-page[data-screen^="batch-"] .flow-title,
+.batch-screen .flow-title { font-size: 34px; }
+
+.badge,
+.badge-planned,
+.badge-sent,
+.badge-received,
+.badge-processing,
+.badge-ready,
+.badge-return-sent,
+.badge-returned,
+.badge-hold {
+  color: hsl(var(--foreground));
+  border-radius: 5px;
+}
+.badge-planned, .badge-hold { background: #ececec; }
+.badge-sent { background: #f8e3b8; }
+.badge-received { background: #d4e5f7; }
+.badge-processing { background: #f8d7c4; }
+.badge-ready { background: #d5eadc; }
+.badge-return-sent { background: #d5deea; }
+.badge-returned { background: #fff; border: 1.5px solid hsl(var(--foreground)); }
+
+.store-soho {
+  --store: var(--brand);
+  --store-ink: var(--primary-ink);
+  --store-switch-on-fg: var(--primary-ink);
+}
+.store-band { background: hsl(var(--store)); }
+.store-bar .updated { color: hsl(var(--primary-ink)); }
+.store-ev .store-bar .updated { color: hsl(var(--store-ink)); }
+
+.menu-btn {
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+}
+.menu-btn.is-open { border: 0; box-shadow: none; }
+
+.input, .tel-input, .sheet textarea, .sheet select, .check {
+  border-color: hsl(var(--input-border));
+}
+.input:focus, .tel-input:focus, .otp-row input:focus, .sheet textarea:focus, .sheet select:focus {
+  border-color: hsl(var(--foreground));
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.card, .order-row, .batch-row, .table td, .row {
+  border-color: hsl(var(--divider));
+}
+
+.step.is-current .dot,
+.history-card .step.is-current .dot {
+  background: hsl(var(--brand));
+}
+
+.staff-actions .btn {
+  font-size: 14px;
+  min-height: var(--tap);
+  font-weight: var(--w-label);
+}
+
+.cta-row .btn { min-height: 56px; }
