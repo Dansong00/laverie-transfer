@@ -117,7 +117,8 @@ async function BatchDetail({ id, store, admin, locale }: {
     : t(locale, "boardReadyCount", { count: detail.ready, total: detail.total });
   const canCheck = atDestination && section && !["planned", "returning", "recently_returned"].includes(section);
   const destinationName = stores[detail.destination as StoreId];
-  const showBar = section === "received" || section === "processing" || section === "ready_for_return" || section === "planned";
+  const showCount = section === "received" || section === "processing" || section === "ready_for_return" || section === "planned" || section === "returning" || section === "recently_returned";
+  const showBar = section === "received" || section === "processing" || section === "ready_for_return";
   const chipPhase = detail.derivedPhase ?? section;
   const listed = orders.map(({ membership, order }) => ({
     number: order.orderNumber,
@@ -164,7 +165,7 @@ async function BatchDetail({ id, store, admin, locale }: {
         <span className="lock-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>{t(locale, "batchLocked")}</span>
         <span className="lock-why">{t(locale, "batchLockedShort")}</span>
       </p>}
-      {showBar && <div className="prog" role="img" aria-label={progress}>
+      {showCount && <div className="prog" role="img" aria-label={progress}>
         <div className="prog-top"><span>{progress}</span></div>
         {detail.total > 0 && <div className="prog-bar" aria-hidden="true">
           {Array.from({ length: detail.total }, (_, index) => <i key={index} className={index < detail.ready ? "on" : undefined} />)}

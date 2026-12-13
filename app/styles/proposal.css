@@ -128,7 +128,19 @@
   font-weight: var(--w-label);
 }
 
+.btn, a.btn { min-height: 56px; }
 .cta-row .btn { min-height: 56px; }
+.e2e-header > a { min-height: 44px; display: inline-flex; align-items: center; }
+button.order-row.ord {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 0;
+  border-top: 1px solid hsl(var(--divider));
+  background: #fff;
+  text-align: left;
+}
 
 @media (min-width: 760px) {
   .app-shell:has(.board-list),
@@ -320,15 +332,23 @@
 .acc > summary { display: block; min-height: 72px; padding: 12px 14px; cursor: pointer; list-style: none; }
 .acc > summary::-webkit-details-marker { display: none; }
 .acc-full, .acc-slim { display: flex; align-items: center; gap: 10px; width: 100%; }
+.acc-full {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 2px;
+}
 .acc[open] .acc-full { display: none; }
 .acc:not([open]) .acc-slim { display: none; }
 .acc-kicker, .acc-kicker h2 {
-  margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #4a4a4a;
+  grid-column: 1; margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #4a4a4a;
 }
-.acc-latest { display: grid; flex: 1; min-width: 0; }
+.acc-full .dot { display: none; }
+.acc-latest { grid-column: 1; min-width: 0; }
 .acc-latest .al1 { font-weight: 800; }
-.acc-latest .al2, .acc-latest .al3 { font-size: 14px; font-weight: 600; color: #4a4a4a; }
-.acc-right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
+.acc-latest .al2, .acc-latest .al3 { display: block; font-size: 14px; font-weight: 600; color: #4a4a4a; }
+.acc-right { grid-column: 2; grid-row: 1 / span 3; display: flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
 .acc-chev { width: 18px; height: 18px; }
 .acc[open] .acc-chev { transform: rotate(180deg); }
 .acc-empty { display: flex; justify-content: space-between; gap: 12px; min-height: 72px; align-items: center; padding: 12px 14px; }
@@ -351,7 +371,19 @@
 .handoff-step summary { min-height: 44px; display: flex; align-items: center; color: #4a4a4a; font-size: 14px; }
 .cf-list { list-style: none; margin: 8px 0; padding: 0; }
 .cf-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 8px 0; border-top: 1px solid hsl(var(--divider)); }
-.orders-screen .check { width: 24px; height: 24px; }
-.orders-screen .order-row.selectable { min-height: 72px; align-items: center; }
+.orders-screen label.order-row.selectable {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas: "check number due" "check name due";
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 0;
+  min-height: 72px;
+  padding: 12px 14px;
+}
+.orders-screen .check { grid-area: check; width: 24px; height: 24px; justify-self: center; }
+.orders-screen label.order-row.selectable .onum { grid-area: number; }
+.orders-screen label.order-row.selectable .customer-name { grid-area: name; }
+.orders-screen label.order-row.selectable .due { grid-area: due; align-self: center; }
 .orders-screen .customer-name .name-primary { font-weight: 800; font-size: 18px; }
 .dock-sum { margin: 0; text-align: center; font-weight: 700; }

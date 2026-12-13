@@ -59,10 +59,9 @@ test("Spanish staff screens preserve store, customer, ticket and handoff details
     await expect(named.locator(".name-secondary")).toHaveText("Maya");
     const numberSize = await named.locator(".onum").evaluate(node => Number.parseFloat(getComputedStyle(node).fontSize));
     const nameSize = await named.locator(".name-primary").evaluate(node => Number.parseFloat(getComputedStyle(node).fontSize));
-    const numberWeight = await named.locator(".onum").evaluate(node => Number.parseInt(getComputedStyle(node).fontWeight, 10));
-    const nameWeight = await named.locator(".name-primary").evaluate(node => Number.parseInt(getComputedStyle(node).fontWeight, 10));
+    const numberFamily = await named.locator(".onum").evaluate(node => getComputedStyle(node).fontFamily);
     expect(numberSize).toBeGreaterThan(nameSize);
-    expect(numberWeight).toBeGreaterThan(nameWeight);
+    expect(numberFamily.toLowerCase()).toContain("anton");
     await expect(order.locator("time")).toContainText(dateFormat.format(due));
     await order.getByRole("checkbox").check();
     // Cents can change eligibility after the order list has rendered.

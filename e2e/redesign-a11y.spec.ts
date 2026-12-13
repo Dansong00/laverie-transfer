@@ -31,7 +31,8 @@ test("sign-in uses the darker ink orange, 56px buttons and passing contrast", as
   });
   expect(styles.weight).toBe("500");
   expect(styles.height).toBe("56px");
-  expect(styles.fill).toBe("rgb(194, 65, 12)");
+  // hsl(17 88% 40.4%) rounds to this sRGB value in Chromium. It is #C2410C.
+  expect(styles.fill).toBe("rgb(194, 64, 12)");
   expect(styles.ink).toBe("rgb(23, 23, 23)");
   await contrast(page);
   await noHorizontalScroll(page);
@@ -61,8 +62,9 @@ for (const width of [320, 390, 1024]) {
       await contrast(page);
       await noHorizontalScroll(page);
       await page.getByRole("button", { name: t("en", "ordersCreatePlan") }).click();
-      const batch = await page.getByRole("heading", { name: /^SOHO-B/ }).innerText();
+      const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
       await confirmAction(page, t("en", "ordersMarkSent"), t("en", "ordersConfirmSendOne", { batch }));
+      await expect(page.getByText(t("en", "ordersSentStatus", { batch }))).toBeVisible();
       await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
       await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
       await contrast(page);

@@ -178,16 +178,14 @@ for (const [origin, destination] of [
       const detail = "/board?batch=" + batch.batchId + "&store=";
       await page.goto(detail + destination);
       await confirmAction(page, en.boardSendReturn);
-      await expect(
-        page.getByText(`${en.boardReturning} · ${t("en", "boardReturningCount", { total: 2 })}`),
-      ).toBeVisible();
+      await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReturnSent);
+      await expect(page.getByText(t("en", "boardReturningCount", { total: 2 }))).toBeVisible();
       await expect(page.getByRole("button", { name: en.boardAcknowledgeReturn })).toHaveCount(0);
       await pool.query("update cents_orders set status='COMPLETED' where order_number=$1", [tickets[0]]);
       await page.goto(detail + origin);
       await confirmAction(page, en.boardAcknowledgeReturn);
-      await expect(
-        page.getByText(`${en.boardRecentlyReturned} · ${t("en", "boardReturnedCount", { count: 2, total: 2 })}`),
-      ).toBeVisible();
+      await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReturned);
+      await expect(page.getByText(t("en", "boardReturnedCount", { count: 2, total: 2 }))).toBeVisible();
       for (const store of ["soho", "east_village"]) {
         await page.goto("/board?store=" + store);
         const returned = page
