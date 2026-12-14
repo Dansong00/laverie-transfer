@@ -2,11 +2,12 @@ import { HistoryTimeline, OrderHistory, latestEvent } from "../ui/history-timeli
 import { OrderSheet } from "../ui/order-sheet";
 import { BackButton } from "../ui/back-button";
 import { Banner } from "../ui/banner";
+import { Toast } from "../ui/toast";
 import { AppHeader } from "../ui/app-header";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { dueLabel, formatLocalDate } from "../../i18n/dates";
+import { formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import { displayCustomerName } from "../../cents/customer-display";
@@ -56,6 +57,7 @@ async function Board({ searchParams, locale }: PageProps<"/board"> & { locale: L
         data-screen={query.batch ? "batch-detail" : undefined}>
         <BoardRefresh />
         {!query.batch && <h1 className="sr-only">{t(locale, "board")}</h1>}
+        {typeof query.sent === "string" && !query.batch && <Toast message={t(locale, "ordersSentStatus", { batch: query.sent })} />}
         <BoardChanges locale={locale} key={actor.staffId + store + (query.batch ?? "")} staffId={actor.staffId} store={store}
           batchId={query.batch} replayed={query.saved === "again"}>
           {query.batch ? (
@@ -76,12 +78,21 @@ async function boardSnapshot(store: StoreId, staffId: string) {
 
 async function Sections({ store, staffId, locale }: { store: StoreId; staffId: string; locale: Locale }) {
   const { cards, visible, updatedAt } = await boardSnapshot(store, staffId);
-  const groups = boardSections.map(id => {
+  const sentItems = cards.filter(card => card.section === "sent");
+  const sent = {
+    id: "sent" as const,
+    name: t(locale, "phaseSent"),
+    content: sentItems.length ? <ul className="bt-grid">
+      {sentItems.map(card => <BatchCard key={card.id} card={card} store={store} locale={locale} />)}
+    </ul> : <p className="empty-group r5-none">{t(locale, "boardNothingOnTheWay")}</p>,
+  };
+  const groups = boardSections.flatMap(id => {
     const items = cards.filter(card => card.section === id);
     const content = items.length ? <ul className="bt-grid">
       {items.map(card => <BatchCard key={card.id} card={card} store={store} locale={locale} />)}
     </ul> : <p className="empty-group">{t(locale, "boardNoBatches")}</p>;
-    return { id, name: sectionLabel(locale, id), content };
+    const group = { id, name: sectionLabel(locale, id), content };
+    return id === "arriving" ? [sent, group] : [group];
   });
   return <SectionFilter groups={groups} visible={visible} staffId={staffId}
     store={store} names={stores} locale={locale} updatedAt={updatedAt} />;
@@ -97,6 +108,11 @@ async function BatchDetail({ id, store, admin, locale }: {
   if (!detail || ![detail.origin, detail.destination].includes(store)) notFound();
   const { section, orders, history } = detail;
   const origin = detail.origin as StoreId;
+  if (section === "planned") {
+    redirect(store === origin
+      ? `/orders?store=${store}&batch=${encodeURIComponent(id)}`
+      : `/board?store=${store}`);
+  }
   const command = { kind: "runAction", origin, store, batchId: id, expectedVersion: detail.version } as const;
   const waiting = orders
     .filter(({ membership }) => membership.active && membership.phase === "received")
@@ -116,9 +132,9 @@ async function BatchDetail({ id, store, admin, locale }: {
     ? t(locale, "boardReturnedCount", { count: detail.phaseCounts.returned ?? 0, total: detail.total })
     : section === "returning" ? t(locale, "boardReturningCount", { total: detail.total })
     : t(locale, "boardReadyCount", { count: detail.ready, total: detail.total });
-  const canCheck = atDestination && section && !["planned", "returning", "recently_returned"].includes(section);
+  const canCheck = atDestination && !!section && section !== "returning" && section !== "recently_returned";
   const destinationName = stores[detail.destination as StoreId];
-  const showCount = section === "received" || section === "processing" || section === "ready_for_return" || section === "planned" || section === "returning" || section === "recently_returned";
+  const showCount = section === "received" || section === "processing" || section === "ready_for_return" || section === "returning" || section === "recently_returned";
   const chipPhase = detail.derivedPhase ?? section;
   const listed = orders.map(({ membership, order }) => ({
     number: order.orderNumber,
@@ -130,9 +146,7 @@ async function BatchDetail({ id, store, admin, locale }: {
     phase: membership.phase,
   }));
   let dock: { node: ReactNode } | null = null;
-  if (section === "planned" && store === origin) {
-    dock = { node: <Link className="btn" href={`/orders?store=${store}&batch=${encodeURIComponent(id)}`}>{t(locale, "boardEditPlan")}</Link> };
-  } else if (atDestination && section === "arriving") {
+  if (atDestination && section === "arriving") {
     dock = { node: <StoreButton className="dock-btn" label={t(locale, "boardMarkBatchReceived")} prompt={t(locale, "boardReceiveAll", { count: detail.total, batch: id, store: stores[store] })} orders={listed} command={{ ...command, action: "receive" }} /> };
   } else if (atDestination && processing.length > 0) {
     dock = { node: <StoreButton className="dock-btn" label={t(locale, "boardMarkRemainingReady", { count: processing.length })} command={{ ...command, action: "markReady", orderKeys: processing }} /> };
@@ -148,7 +162,7 @@ async function BatchDetail({ id, store, admin, locale }: {
   const firstReady = orders.find(({ membership }) => membership.phase === "ready_for_return")?.order.orderNumber;
   return <>
     <div className="store-band" />
-    <div className={`e2e-body${dock || hint ? " has-dock" : ""}${section === "planned" ? " plan-screen" : ""}`}>
+    <div className={`e2e-body${dock || hint ? " has-dock" : ""}`}>
       <div className="back-row"><BackButton href={"/board?store=" + store}
         label={t(locale, "batchStoreBoard", { store: stores[store] })}
         ariaLabel={t(locale, "boardBackToStore", { store: stores[store] })} /></div>
@@ -159,13 +173,13 @@ async function BatchDetail({ id, store, admin, locale }: {
       </div>
       <p className="meta-line">
         <span className="route">{stores[origin]} <span className="arrow">→</span> {destinationName}</span>
-        {section === "planned" ? <span><b>{detail.total}</b> {t(locale, detail.total === 1 ? "orderWord" : "ordersWord")}</span> : <span>{t(locale, detail.total === 1 ? "boardOneOrder" : "boardManyOrders", { count: detail.total })}</span>}
+        <span>{t(locale, detail.total === 1 ? "boardOneOrder" : "boardManyOrders", { count: detail.total })}</span>
       </p>
-      {section && section !== "planned" && <p className="lock-line">
+      {section && <p className="lock-line">
         <span className="lock-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>{t(locale, "batchLocked")}</span>
         <span className="lock-why">{t(locale, "batchLockedShort")}</span>
       </p>}
-      {showCount && section !== "planned" && <div className="prog" role="img" aria-label={progress}>
+      {showCount && <div className="prog" role="img" aria-label={progress}>
         <div className="prog-top"><span>{progress}</span></div>
         {detail.total > 0 && <div className="prog-bar" aria-hidden="true">
           {Array.from({ length: detail.total }, (_, index) => <i key={index} className={index < detail.ready ? "on" : undefined} />)}
@@ -187,7 +201,6 @@ async function BatchDetail({ id, store, admin, locale }: {
             name={displayCustomerName({ firstName: customerFirstName, lastName: customerLastName, lastInitial: customerLastInitial })}
             origin={stores[origin]} destination={destinationName} batch={id} phase={phase}
             detergent={order.isPersonalDetergent === true}
-            due={section === "planned" ? dueLabel(locale, order.dueAt) : undefined}
             showReturnHint={orderNumber === firstReady}
             ready={detail.ready} total={detail.total}
             latest={event ? { who: event.who, verb: event.verb, store: event.store } : undefined} latestTime={event?.time}

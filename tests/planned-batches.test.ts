@@ -496,7 +496,7 @@ test("the two stores see the right sections, including retained orders after ass
   expect(await listBatchesForStore("east_village")).toEqual([]);
   const departure = send(2);
   await saveBatch(token, departure);
-  expect(await listBatchesForStore("soho")).toEqual([]);
+  expect(await listBatchesForStore("soho")).toMatchObject([{ id, section: "sent", version: 3, total: 2 }]);
   expect(await listBatchesForStore("east_village")).toMatchObject([
     { section: "arriving", version: 3, total: 2 },
   ]);

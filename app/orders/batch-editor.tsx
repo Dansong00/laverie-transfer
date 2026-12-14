@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { displayCustomerName } from "../../cents/customer-display";
+import { cancelBody, dockHint, knownBags, sendConfirm } from "../../i18n/batch-copy";
 import { t, type Locale } from "../../i18n";
-import { dueLabel } from "../../i18n/dates";
+import { dueLabel, isOverdue, sortEligible } from "../../i18n/dates";
 import type { StoreId } from "../../db/eligible-orders";
 import { plannedRemovalNote } from "../../transfer/removal-note";
 import type { PlannedMemberResult } from "../use-batch-change";
@@ -17,6 +18,8 @@ export type PlanOrder = {
   primary: string;
   secondary: string;
   due: string;
+  dueAt: string | null;
+  bags: number | null;
   detergent: boolean;
 };
 
@@ -120,6 +123,10 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   const [members, setMembers] = useState(initialMembers);
   const [picker, setPicker] = useState(false);
   const [canceling, setCanceling] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [opened, setOpened] = useState<PlanOrder | null>(null);
+  const [recent, setRecent] = useState<string | null>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
   const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [undo, setUndo] = useState<{ id: string; until: number } | null>(null);
@@ -148,6 +155,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   }, [picksRaw, known]);
   const conflictVersion = useRef<number | null>(null);
   const swipe = useSwipeClose(() => setPicker(false));
+  const orderSwipe = useSwipeClose(() => setOpened(null));
   const storagePrefix = `planned-batch:${staffId}:${origin}:`;
 
   useEffect(() => {
@@ -169,6 +177,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   useEffect(() => {
     if (!undo) return;
     const timer = window.setTimeout(() => {
+      setRecent(undo.id);
       setHeld((current) => {
         if (!current.has(undo.id)) return current;
         const next = new Set(current);
@@ -179,6 +188,12 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     }, Math.max(0, undo.until - Date.now()));
     return () => window.clearTimeout(timer);
   }, [undo]);
+
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = window.setTimeout(() => confirmButton.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [confirming]);
 
   const shown = busy || save === "saving" ? "saving" : uncertain || save === "error" ? "error" : "saved";
 
@@ -193,6 +208,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
 
   function commitToast() {
     if (!undo) return;
+    setRecent(undo.id);
     release(undo.id);
     setUndo(null);
   }
@@ -220,6 +236,8 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
         primary: name.primary,
         secondary: name.secondary,
         due: dueLabel(locale, row.dueAt ? new Date(row.dueAt) : null),
+        dueAt: row.dueAt,
+        bags: null,
         detergent: row.isPersonalDetergent === true,
       };
     }));
@@ -234,7 +252,10 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     return byNumber([...kept, ...added]);
   }
 
-  const visibleEligible = byNumber([...known.values()].filter((order) => !members.some((member) => member.orderNumber === order.orderNumber) && !held.has(order.orderNumber)));
+  const visibleEligible = sortEligible(
+    [...known.values()].filter((order) => !members.some((member) => member.orderNumber === order.orderNumber) && !held.has(order.orderNumber)),
+    recent,
+  );
 
   async function persist(change: Change, next: PlanOrder[]) {
     pendingView.current = next;
@@ -366,6 +387,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
 
   async function send() {
     if (!members.length || shown === "saving") return;
+    setConfirming(false);
     commitToast();
     setSave("saving");
     const outcome = await submit({
@@ -393,14 +415,17 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   }
 
   const count = members.length;
+  const bags = knownBags(members.map((order) => order.bags));
   const openPicks = picks.filter((id) => !members.some((order) => order.orderNumber === id));
   const pickedNote = !picker && openPicks.length > 0;
   const saving = shown === "saving";
   const eligibleNote = t(locale, visibleEligible.length === 1 ? "eligibleOne" : "eligibleMany", { count: visibleEligible.length, store: storeName });
+  const confirmCopy = sendConfirm(locale, plan.id, count, bags, destinationName);
 
   return <main className={`e2e-body orders-screen plan-edit has-dock${undo ? " has-toast" : ""}`}>
     <div className="back-row">
-      <BackButton href={`/board?store=${origin}&batch=${encodeURIComponent(plan.id)}`} label={plan.id} />
+      <BackButton href={`/board?store=${origin}`} label={t(locale, "batchStoreBoard", { store: storeName })}
+        ariaLabel={t(locale, "boardBackToStore", { store: storeName })} />
     </div>
     <div className="bd-head">
       <h1 className="flow-title">{plan.id}</h1>
@@ -409,6 +434,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     <p className="meta-line">
       <span className="route">{storeName} <span className="arrow">→</span> {destinationName}</span>
       <span><b>{count}</b> {t(locale, count === 1 ? "orderWord" : "ordersWord")}</span>
+      {bags !== null && <span><b>{bags}</b> {t(locale, bags === 1 ? "bagWord" : "bagsWord")}</span>}
     </p>
     <div className="r4-card">
       <div className="r4-cardhead">
@@ -416,9 +442,10 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
         <SaveStatus locale={locale} state={shown} onRetry={() => void retry()} />
       </div>
       {members.length ? members.map((order) => (
-        <div className="r4row" key={order.orderNumber}>
-          <OrderLine order={order} detergentLabel={t(locale, "personalDetergent")} />
-          <button type="button" className="r4-icon" aria-label={t(locale, "removeFromBatch", { id: order.orderNumber })} disabled={saving} onClick={() => void remove(order.orderNumber)}>
+        <div className="r4row r5-row" key={order.orderNumber}>
+          <button type="button" className="r5-rowhit" aria-label={t(locale, "openOrder", { id: order.orderNumber, name: order.primary || order.orderNumber })} onClick={() => setOpened(order)} />
+          <OrderLine locale={locale} order={order} detergentLabel={t(locale, "personalDetergent")} />
+          <button type="button" className="r4-icon r5-rm" aria-label={t(locale, "removeFromBatch", { id: order.orderNumber })} disabled={saving} onClick={() => void remove(order.orderNumber)}>
             <StopIcon />
           </button>
         </div>
@@ -438,8 +465,8 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     {uncertain && <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void retry()}>{t(locale, "checkPending")}</button>}
     <div className="dock-pin">
       {undo && <UndoToast locale={locale} id={undo.id} disabled={saving} onUndo={() => void undoRemove()} />}
-      <button type="button" className="btn" disabled={!count || saving} onClick={() => void send()}>{t(locale, "ordersMarkSent")}</button>
-      <p className="btn-hint">{count ? t(locale, count === 1 ? "sendHintOne" : "sendHintMany", { count, store: destinationName }) : t(locale, "sendNeedOrder")}</p>
+      <button type="button" className="btn" disabled={!count || saving} onClick={() => { commitToast(); setConfirming(true); }}>{t(locale, "ordersMarkSent")}</button>
+      <p className="btn-hint">{dockHint(locale, count, bags, destinationName)}</p>
     </div>
     {picker && <Sheet open hideTitle hideCancel className="sheet-add" title={t(locale, "addOrders")} closeLabel={t(locale, "close")} onClose={() => setPicker(false)}>
       <div className="sheet-grab rb-grab" aria-hidden="true" {...swipe} />
@@ -453,7 +480,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
           {visibleEligible.length ? visibleEligible.map((order) => {
             const on = picks.includes(order.orderNumber);
             return <div className={`r4row${on ? " is-sel" : ""}`} key={order.orderNumber} onClick={() => toggle(order.orderNumber)}>
-              <OrderLine order={order} detergentLabel={t(locale, "personalDetergent")} />
+              <OrderLine locale={locale} order={order} detergentLabel={t(locale, "personalDetergent")} />
               <button type="button" className={`r4-plus${on ? " is-on" : ""}`} aria-pressed={on} aria-label={t(locale, on ? "unpickOrder" : "pickOrder", { id: order.orderNumber })} onClick={(event) => { event.stopPropagation(); toggle(order.orderNumber); }}>
                 <i>{on ? <CheckIcon /> : <PlusIcon />}</i>
               </button>
@@ -468,7 +495,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       </div>
     </Sheet>}
     {canceling && <Sheet open hideCancel className="sheet-cancel" title={t(locale, "cancelBatchAsk", { batch: plan.id })} closeLabel={t(locale, "keepBatch")} onClose={() => setCanceling(false)}>
-      <p>{t(locale, count === 0 ? "cancelBatchNone" : count === 1 ? "cancelBatchOne" : "cancelBatchMany", { count, store: storeName })}</p>
+      <p>{cancelBody(locale, count, bags, storeName)}</p>
       <ul className="cf-list">
         <li className="cf-h"><span>{t(locale, "goingBackTo", { store: storeName })}</span><span>{count}</span></li>
         {members.map((order) => <li key={order.orderNumber}>
@@ -479,10 +506,16 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       <button type="button" className="rb-keep" onClick={() => setCanceling(false)}>{t(locale, "keepBatch")}</button>
       <button type="button" className="r4-btn-danger" disabled={saving} onClick={() => void confirmCancel()}>{t(locale, "yesCancelBatch")}</button>
     </Sheet>}
+    {confirming && <Sheet open hideCancel className="sheet-cancel r5-confirm" title={confirmCopy.title} closeLabel={t(locale, "notYet")} onClose={() => setConfirming(false)}>
+      <p>{confirmCopy.body}</p>
+      <button ref={confirmButton} type="button" className="btn" disabled={saving} onClick={() => void send()}>{t(locale, "ordersMarkSent")}</button>
+      <button type="button" className="rb-keep" onClick={() => setConfirming(false)}>{t(locale, "notYet")}</button>
+    </Sheet>}
+    {opened && <OrderStub locale={locale} order={opened} batch={plan.id} onClose={() => setOpened(null)} swipe={orderSwipe} />}
   </main>;
 }
 
-function OrderLine({ order, detergentLabel }: { order: PlanOrder; detergentLabel: string }) {
+function OrderLine({ locale, order, detergentLabel }: { locale: Locale; order: PlanOrder; detergentLabel: string }) {
   return <div className="r4-body">
     <div className="ord-main">
       <OrderNumber className="ord-num" value={order.orderNumber} />
@@ -492,10 +525,37 @@ function OrderLine({ order, detergentLabel }: { order: PlanOrder; detergentLabel
       </span>
     </div>
     <div className="ord-sub">
-      <span className="r4-due">{order.due}</span>
+      {order.bags !== null && <span className="r5-bags"><b>{order.bags}</b> {t(locale, order.bags === 1 ? "bagWord" : "bagsWord")}</span>}
+      <span className={`r4-due${isOverdue(order.dueAt) ? " is-over" : ""}`}>{order.due}</span>
       {order.detergent && <span className="badge badge-hold">{detergentLabel}</span>}
     </div>
   </div>;
+}
+
+function OrderStub({ locale, order, batch, onClose, swipe }: {
+  locale: Locale;
+  order: PlanOrder;
+  batch: string;
+  onClose: () => void;
+  swipe: ReturnType<typeof useSwipeClose>;
+}) {
+  const name = [order.primary, order.secondary].filter(Boolean).join(", ");
+  return <Sheet open hideTitle hideCancel className="sheet-order r5-order" title={order.orderNumber} closeLabel={t(locale, "close")} onClose={onClose}>
+    <div className="sheet-grab rb-grab" aria-hidden="true" {...swipe} />
+    <div className="r5-ohead">
+      <span className="r5-oin">{t(locale, "orderInBatch", { batch })}</span>
+      <button type="button" className="r4-icon" aria-label={t(locale, "close")} onClick={onClose}><CloseIcon /></button>
+    </div>
+    <div className="r4-card r5-ocard">
+      <div className="r5-otop">
+        <h2 className="ord-num">{order.orderNumber}</h2>
+        {name && <span className="ord-name">{name}</span>}
+      </div>
+      {order.bags !== null && <div className="r5-orow"><span className="k">{t(locale, "orderBags")}</span><span>{order.bags}</span></div>}
+      <div className="r5-orow"><span className="k">{t(locale, "orderDue")}</span><span className={`r4-due${isOverdue(order.dueAt) ? " is-over" : ""}`}>{order.due}</span></div>
+      <div className="r5-orow"><span className="k">{t(locale, "orderStatus")}</span><span>{t(locale, "phasePlanned")}</span></div>
+    </div>
+  </Sheet>;
 }
 
 function UndoToast({ locale, id, disabled, onUndo }: { locale: Locale; id: string; disabled: boolean; onUndo: () => void }) {

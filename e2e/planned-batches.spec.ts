@@ -115,6 +115,7 @@ test("staff can recover a saved plan after a lost response, edit it and release 
       { times: 1 },
     );
     await page.locator(".dock-pin").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
     await expect(page.getByText(en.retryToCheck)).toBeVisible();
     expect(await pendingKeys()).toHaveLength(1);
     const statusCheck = page.waitForRequest((req) => req.url().endsWith("/api/batches?check=1"));
@@ -130,8 +131,8 @@ test("staff can recover a saved plan after a lost response, edit it and release 
     const sentBatch = (await pool.query("select batch_id from handoffs where operation_id=$1", [requests[0]]))
       .rows[0].batch_id as string;
     await expect(page.getByText(t("en", "ordersSentStatus", { batch: sentBatch }))).toBeVisible();
-    await page.getByRole("link", { name: "East Village", exact: true }).click();
-    await page.getByRole("link", { name: sentBatch, exact: true }).click();
+    await expect(page.getByRole("region", { name: en.phaseSent }).getByRole("link", { name: sentBatch, exact: true })).toBeVisible();
+    await page.goto(`/orders?store=east_village&contents=${encodeURIComponent(sentBatch)}`);
     await expect(page.getByRole("heading", { name: sentBatch, exact: true })).toBeVisible();
     await expect(page.getByRole("checkbox", { name: en.didNotTravel })).toHaveCount(0);
     await pool.query("update staff set role='admin' where id=$1", [staff]);

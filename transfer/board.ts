@@ -6,7 +6,7 @@ import { batches, batchOrders, boardSections, centsOrders, handoffs, operations,
 import { correctionReason, listEmptyCorrections } from "./corrections";
 import { receiptRecorded, travelPhase } from "./processing";
 
-export type Section = (typeof boardSections)[number];
+export type Section = (typeof boardSections)[number] | "sent";
 
 type Batch = typeof batches.$inferSelect;
 type Counts = Record<string, number>;
@@ -66,7 +66,8 @@ type CardActivity = {
   fromPhase: string;
   action: string;
 };
-type BoardCard = ReturnType<typeof summarize>;
+type Summary = ReturnType<typeof summarize>;
+type BoardCard = Omit<Summary, "section"> & { section: Section | null };
 
 const recentlyReturnedDays = 7;
 
@@ -102,6 +103,11 @@ export async function listBatchesForStore(store: StoreId) {
   for (const { batch, received, phases } of counts.values()) {
     const card = summarize(batch, phases, received);
     if (!card.section) continue;
+    // In transit, the origin sees Sent and the destination still sees Arriving.
+    if (card.section === "arriving" && (phases.sent ?? 0) > 0 && card.origin === store && card.destination !== store) {
+      cards.push({ ...card, section: "sent" });
+      continue;
+    }
     if (card.section === "planned" && card.origin !== store) continue;
     if (
       card.section !== "planned" &&

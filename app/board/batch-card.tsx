@@ -14,7 +14,10 @@ function slug(phase: string) {
 }
 
 export function BatchCard({ card, store, locale }: { card: Card; store: StoreId; locale: Locale }) {
-  const href = `/board?store=${store}&batch=${encodeURIComponent(card.id)}`;
+  const detailHref = `/board?store=${store}&batch=${encodeURIComponent(card.id)}`;
+  const editorHref = `/orders?store=${store}&batch=${encodeURIComponent(card.id)}`;
+  const plannedHere = card.section === "planned" && card.origin === store;
+  const href = plannedHere ? editorHref : detailHref;
   const phase = card.derivedPhase ?? "planned";
   const origin = card.origin as StoreId;
   const destination = card.destination as StoreId;
@@ -22,6 +25,7 @@ export function BatchCard({ card, store, locale }: { card: Card; store: StoreId;
   const mixed = card.ready > 0 && card.ready < card.total;
   const actor = card.activity ? staffLabel(card.activity.staffName) : "";
   const when = card.activity ? formatEasternTime(locale, card.activity.at) : "";
+  const sentLine = card.section === "sent";
   return <li className={`bt s-${slug(phase)}`}>
     <Link className="bt-body" href={href} aria-label={card.id}>
       <div className="bt-top">
@@ -29,12 +33,14 @@ export function BatchCard({ card, store, locale }: { card: Card; store: StoreId;
         <span className="bt-chev" aria-hidden="true">›</span>
       </div>
       <p className="bt-line bt-status">
-        <span><i className="sdot" aria-hidden="true" /><b>{phaseLabel(locale, phase)}</b></span>
-        {actor && <span>{t(locale, "boardByActor", { name: actor, time: when })}</span>}
+        {sentLine ? <span><i className="sdot" aria-hidden="true" /><b>{phaseLabel(locale, phase)}</b>{actor ? ` ${t(locale, "boardByActor", { name: actor, time: when })}` : ""}</span> : <>
+          <span><i className="sdot" aria-hidden="true" /><b>{phaseLabel(locale, phase)}</b></span>
+          {actor && <span>{t(locale, "boardByActor", { name: actor, time: when })}</span>}
+        </>}
       </p>
       <p className="bt-line">
         <span>{stores[origin]} → {stores[destination]}</span>
-        <span>{t(locale, card.total === 1 ? "boardOneOrder" : "boardManyOrders", { count: card.total })}</span>
+        <span><b>{card.total}</b> {t(locale, card.total === 1 ? "orderWord" : "ordersWord")}</span>
       </p>
       {(card.section === "planned" && !card.total) || card.contentsChanged || card.section === "recently_returned" ? <p className="bt-line bt-extra">
         {card.section === "planned" && !card.total && <span>{t(locale, "emptyPlan")}</span>}
@@ -48,8 +54,8 @@ export function BatchCard({ card, store, locale }: { card: Card; store: StoreId;
         {Array.from({ length: card.total }, (_, index) => <i key={index} className={index < card.ready ? "on" : undefined} />)}
       </div>
     </div>}
-    {card.section === "planned" && origin === store && <Link className="btn btn-outline bt-act" href={href}>
-      {t(locale, "boardReviewSend")}
+    {plannedHere && <Link className="btn btn-outline bt-act" href={editorHref}>
+      {t(locale, "boardEditPlan")}
     </Link>}
     {card.section === "arriving" && destination === store && <StoreButton outline className="bt-act" label={t(locale, "boardReceive")} command={{ ...command, action: "receive" }} />}
     {card.section === "ready_for_return" && destination === store && !card.contentsChanged && <StoreButton outline className="bt-act" label={t(locale, "boardSendReturn")} command={{ ...command, action: "sendReturn" }} />}

@@ -73,7 +73,7 @@ test("two staff see departures across phones, with independent section preferenc
     await expect(
       other.getByRole("region", { name: en.boardArriving }).getByRole("link", { name: first }),
     ).toBeVisible();
-    await expect(other.getByRole("region")).toHaveCount(7);
+    await expect(other.getByRole("region")).toHaveCount(8);
     const card = other
       .getByRole("region", { name: en.boardArriving })
       .getByRole("listitem")
@@ -129,10 +129,9 @@ test("two staff see departures across phones, with independent section preferenc
     await page.getByText(en.boardBackToPlanned).click();
     await page.getByLabel(en.boardCorrectionReason).fill("Driver has not left yet");
     await page.getByRole("button", { name: en.boardSaveCorrection }).click();
-    await expect(page.locator(".bd-head .badge")).toHaveText(en.phasePlanned);
-    await expect(page.locator(".plan-screen .prog")).toHaveCount(0);
-    await page.locator("details.acc > summary").click();
-    await expect(page.getByText(t("en", "boardReason", { reason: "Driver has not left yet" }))).toBeVisible();
+    await expect(page).toHaveURL(/\/board\?store=east_village$/);
+    await page.goto("/board?store=soho");
+    await expect(page.getByRole("region", { name: en.phasePlanned }).getByRole("link", { name: first, exact: true })).toBeVisible();
   } finally {
     await second.close();
     await cleanTransfers(pool, ids, tickets);
