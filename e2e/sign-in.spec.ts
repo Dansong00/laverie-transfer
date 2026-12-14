@@ -22,11 +22,12 @@ test("staff can sign in from a text, refresh and sign out", async ({ page, conte
     await expect.poll(() => readFile(inbox, "utf8").catch(() => "")).toMatch(/^\d{6}$/);
     await otp.fill(await readFile(inbox, "utf8"));
     await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: en.profile })).toBeVisible();
+    await expect(page).toHaveURL(/\/board\?store=soho$/);
+    await expect(page.getByRole("heading", { name: "SoHo", exact: true })).toBeVisible();
     const cookie = (await context.cookies()).find(c => c.name === "laverie_session");
     expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: "Lax" });
     await page.reload();
-    await expect(page.getByRole("main").getByText("Taylor", { exact: true })).toBeVisible();
+    await expect(page.getByRole("banner").getByText("Taylor", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: en.directory })).toHaveCount(0);
     await expect(page.getByText(phone)).toHaveCount(0);
     expect((await page.request.get("/api/staff")).status()).toBe(403);
@@ -50,11 +51,22 @@ test("staff can sign in from a text, refresh and sign out", async ({ page, conte
     await expect(page.getByRole("link", { name: "East Village", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("#E2E-S7-EV")).toBeVisible();
     await expect(page.getByText("#E2E-S7-SO")).toHaveCount(0);
+    await expect.poll(async () => (await context.cookies()).find(c => c.name === "laverie_board")?.value).toBe("east_village");
     await page.getByRole("button", { name: en.menuOpen }).click();
     await page.getByRole("link", { name: en.profile, exact: true }).click();
+    await expect(page.getByRole("link", { name: "East Village board" })).toBeVisible();
     await page.getByRole("button", { name: en.signOut }).click();
     await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     expect((await page.request.get("/api/session")).status()).toBe(401);
+    await pool.query("delete from otp_requests where phone=$1", [phone]);
+    await rm(inbox, { force: true });
+    await page.getByLabel("Mobile number").fill("(212) 555-0178");
+    await page.getByRole("button", { name: "Send code" }).click();
+    await expect.poll(() => readFile(inbox, "utf8").catch(() => "")).toMatch(/^\d{6}$/);
+    await page.getByLabel("One-time code").fill(await readFile(inbox, "utf8"));
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/board\?store=east_village$/);
+    await expect(page.getByRole("heading", { name: "East Village", exact: true })).toBeVisible();
   } finally {
     await pool.query("delete from cents_orders where (store_id, order_number) in (('soho','E2E-S7-SO'), ('east_village','E2E-S7-EV'))");
     await pool.query("delete from sessions where staff_id=$1", [person.id]);

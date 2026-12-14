@@ -6,6 +6,7 @@ import { sentBatchesAt, contentsHistory } from "../../transfer/contents";
 import { plannedBatches, plannedMemberDetails } from "../../transfer/planned";
 import { BatchEditor, type PlanOrder } from "./batch-editor";
 import { Planner } from "./planner";
+import { RememberBoard } from "../board/remember-board";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -76,6 +77,7 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
     const details = await plannedMemberDetails(plan.id);
     const savedAgain = query.saved === "again" ? t(locale, "alreadySaved") : "";
     return <>
+      <RememberBoard store={store} />
       <AppHeader actor={actor} locale={locale} store={store} />
       <div className={store === "soho" ? "store-soho" : "store-ev"}>
         <div className="store-band" />
@@ -101,6 +103,7 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
 
   return (
     <>
+      <RememberBoard store={store} />
       <AppHeader actor={actor} locale={locale} store={store} />
       <div className={store === "soho" ? "store-soho" : "store-ev"}>
         <div className="store-band" />

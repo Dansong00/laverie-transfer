@@ -4,6 +4,11 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { t, type Locale } from "../i18n";
 import { requestCode, verifyCode } from "./sign-in-actions";
 
+function isNextRedirect(error: unknown) {
+  return typeof error === "object" && error !== null && "digest" in error
+    && typeof error.digest === "string" && error.digest.startsWith("NEXT_REDIRECT");
+}
+
 export function SignIn({ locale }: { locale: Locale }) {
   const [phone, setPhone] = useState("");
   const [enterCode, setEnterCode] = useState(false);
@@ -67,7 +72,8 @@ export function SignIn({ locale }: { locale: Locale }) {
       try {
         const error = await verifyCode(phone, code);
         if (error) setMessage(error);
-      } catch {
+      } catch (error) {
+        if (isNextRedirect(error)) return;
         setMessage(t(locale, "signInVerifyFailed"));
       }
     });
