@@ -2,63 +2,38 @@
    Brand orange stays on the bar, the store band, status dots and the wordmark.
    Text, buttons, links and titles use --primary-ink. */
 
-.sample-banner,
 .field-label,
 .group-label,
 .badge,
-.dock-copy,
-.staff-actions .btn,
-.order-pills .badge {
+.staff-actions .btn {
   font-size: 13px;
 }
 
-.batch-meta,
 .flow-sub,
-.locked-note,
 .step-who,
-.when,
-.row-meta,
-.row-due,
-.row-due span,
-.note,
 .staff-meta,
-.staff-row small,
-.correction,
-.correction strong,
-.correction .when,
 .correction-callout strong,
 .handoff-orders,
 .handoff-step small,
 .handoff-date,
 .history-card .step-who,
-.history-card .when,
-.history-card .step-phase,
-.pin-hint,
-.session,
 .updated,
-.store-kicker,
-.resend,
-.btn-quiet {
+.resend {
   font-size: 14px;
 }
 
-.batch-meta,
 .step-who,
-.when,
 .updated,
-.flow-sub,
-.note {
+.flow-sub {
   font-weight: 600;
 }
 
 .group-label,
 .badge,
-.field-label,
-.step-phase {
+.field-label {
   font-weight: var(--w-label);
 }
 
-.step-phase { font-size: 16px; }
 .onum, .order-row .onum { font-weight: var(--w-strong); }
 
 .e2e-page[data-screen^="batch-"] .flow-title,
@@ -107,20 +82,16 @@
 .input, .tel-input, .sheet textarea, .sheet select, .check {
   border-color: hsl(var(--input-border));
 }
-.input:focus, .tel-input:focus, .otp-row input:focus, .sheet textarea:focus, .sheet select:focus {
+.input:focus, .tel-input:focus, .sheet textarea:focus, .sheet select:focus {
   border-color: hsl(var(--foreground));
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
 }
 
-.card, .order-row, .batch-row, .table td, .row {
+.card, .order-row {
   border-color: hsl(var(--divider));
 }
 
-.step.is-current .dot,
-.history-card .step.is-current .dot {
-  background: hsl(var(--brand));
-}
 
 .staff-actions .btn {
   font-size: 14px;
@@ -364,10 +335,6 @@ html:has(.dock-pin),
   margin: 0; font-family: var(--font-sans); font-size: 13px; font-weight: 700;
   letter-spacing: 0.06em; text-transform: uppercase; color: #4a4a4a;
 }
-.acc-full .dot { display: none; }
-.acc-latest { grid-column: 1; min-width: 0; }
-.acc-latest .al1 { font-weight: 800; }
-.acc-latest .al2, .acc-latest .al3 { display: block; font-size: 14px; font-weight: 600; color: #4a4a4a; }
 .acc-right { display: flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
 .acc-chev { width: 18px; height: 18px; }
 .acc[open] .acc-chev { transform: rotate(180deg); }

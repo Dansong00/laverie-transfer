@@ -9,8 +9,6 @@
   font: inherit; font-size: 14px; font-weight: 600; background: transparent; color: hsl(var(--destructive));
 }
 .account-menu button.is-danger:hover { background: hsl(var(--muted)); }
-.row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.row-meta { min-width: 0; overflow-wrap: anywhere; color: hsl(var(--muted-foreground)); }
 .op-id { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .switch a[aria-current=page] { background: hsl(var(--store-switch-on, var(--foreground))); color: hsl(var(--store-switch-on-fg, var(--background))); }
 .auth .wordmark { align-self: flex-start; width: auto; }
@@ -37,12 +35,11 @@ a.order-row, button.order-row { grid-template-columns: auto minmax(0,1fr) max-co
 .back-btn > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .e2e-page .toast { white-space: normal; text-wrap: pretty; }
 .who strong { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.anomaly, .count-chip { white-space: normal; }
-.batch-id { white-space: nowrap; }
+.anomaly { white-space: normal; }
 .view-option, .account-menu a { min-height: 44px; line-height: 1.25; padding-block: 8px; }
 .staff-actions { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .staff-actions .btn { font-size: 12px; min-height: 44px; padding-inline: 10px; }
-.banner, .field-error, .btn-hint, .locked-note { overflow-wrap: break-word; }
+.banner, .field-error, .btn-hint { overflow-wrap: break-word; }
 
 .board-list .store-bar { position: sticky; top: 60px; z-index: 7; }
 .board-list .switch { padding-block: 0; }
@@ -55,10 +52,6 @@ a.order-row, button.order-row { grid-template-columns: auto minmax(0,1fr) max-co
 .board-list details[open] .filter-btn { border-color: hsl(var(--store-ink)); }
 .board-list .view-panel-drop { max-height: calc(100dvh - 190px); overflow-y: auto; }
 .board-list fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.board-batches { list-style: none; margin: 0; padding: 0; }
-.board-batches li + li { border-top: 1px solid hsl(var(--border)); }
-.board-batches .batch-row { border-top: 0; }
-.board-batches .row-actions { padding: 0 14px 12px; }
 
 .batch-screen .group-label { margin: 0; padding: 5px 0; }
 .batch-screen .card > .group-label {
@@ -68,16 +61,13 @@ a.order-row, button.order-row { grid-template-columns: auto minmax(0,1fr) max-co
 .batch-screen button.order-row.ord { padding-left: 16px; padding-right: 16px; }
 .batch-screen .order-row { border-inline: 0; border-top: 0; background: transparent; color: inherit; }
 .batch-screen .order-row:last-child { border-bottom: 0; }
-.batch-screen .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history-card .handoff-step { grid-column: 2 / -1; min-width: 0; }
 .handoff-step summary { cursor: pointer; }
-.history-card .step .correction { grid-column: 2 / -1; }
 .handoff-orders, .confirm-orders { display: flex; gap: 4px 10px; flex-wrap: wrap; }
 .handoff-orders, .handoff-step small { font-size: 12px; }
 .batch-screen .correction-callout small { display: block; }
 .confirm-orders { list-style: none; padding: 0; }
 .batch-screen > .banner, .board-list > .banner { margin: 12px 16px; }
-.handoff-step summary .when { float: right; padding-top: 0; }
 .handoff-date, .handoff-step small { display: block; }
 .handoff-date { font-size: 12px; }
 
