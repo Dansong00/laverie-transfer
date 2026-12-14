@@ -65,7 +65,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
   const { submit, busy, uncertain, message, setMessage } = useBoardChanges();
   const disabled = busy || uncertain;
   const close = () => {
-    if (busy || uncertain) return;
+    if (busy) return;
     setMenu(false);
     setView("closed");
   };
@@ -75,7 +75,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
   const backLabel = t(locale, phase === "processing" ? "boardBackToReceived" : "boardBackToProcessing");
   const badge = phase === "ready_for_return" ? "ready" : phase.replaceAll("_", "-");
   const step = ["planned", "sent", "received", "processing", "ready_for_return", "return_sent", "returned"].indexOf(phase) + 1;
-  const swipe = useSwipeClose(close, !disabled);
+  const swipe = useSwipeClose(close, !busy);
   return <>
     <button ref={opener} className="ord order-row" aria-label={title} onClick={() => setView("order")}>
       <span className="ord-main">
@@ -96,7 +96,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
         <div className="sheet-grab" aria-hidden="true" />
         <div className="sheet-bar">
           <p className="sheet-context">{t(locale, "orderInBatch", { batch })}</p>
-          <button type="button" className="sheet-x" aria-label={t(locale, "close")} disabled={disabled} onClick={close}><CloseIcon /></button>
+          <button type="button" className="sheet-x" aria-label={t(locale, "close")} disabled={busy} onClick={close}><CloseIcon /></button>
         </div>
       </header>
       <article className="ocard">

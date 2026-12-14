@@ -35,6 +35,7 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     await page.getByRole("button", { name: en.ordersCreatePlan }).click();
     const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
     await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendMany", { batch, count: 2 }));
+    await expect(page.getByText(t("en", "ordersSentStatus", { batch }))).toBeVisible();
     await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
     await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
 
@@ -180,6 +181,40 @@ test("a stale move-back shows the error inside the sheet and refresh recovers", 
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("button.order-row").filter({ hasText: ticket })).toContainText(en.phaseProcessing);
   } finally {
+    await cleanTransfers(pool, staff, [ticket]);
+  }
+});
+
+test("an order sheet still closes while a change is uncertain", async ({ page, context }) => {
+  const pool = createPool(process.env.DATABASE_URL);
+  const staff: string[] = [];
+  const ticket = "R3-UNCERTAIN";
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    await signIn(context, pool, staff, "+12125550187");
+    await pool.query(
+      `insert into cents_orders
+        (store_id, order_number, status, source, customer_first_name, customer_last_name, customer_last_initial, created_at, updated_at)
+        values ('soho',$1,'SUBMITTED','webhook','Dana','Whitfield','W',now(),now())`,
+      [ticket],
+    );
+    await page.goto("/orders?store=soho");
+    await page.getByRole("checkbox", { name: "#" + ticket, exact: true }).check();
+    await page.getByRole("button", { name: en.ordersCreatePlan }).click();
+    const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
+    await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendOne", { batch }));
+    await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
+    await page.route("**/api/batches**", route => route.abort());
+    await confirmAction(page, en.boardMarkBatchReceived);
+    await expect(page.getByText(en.retryToCheck)).toBeVisible();
+    await page.locator("button.order-row").click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("button", { name: en.close, exact: true })).toBeEnabled();
+    await sheet.getByRole("button", { name: en.close, exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: en.checkPending })).toBeVisible();
+  } finally {
+    await page.unroute("**/api/batches**").catch(() => undefined);
     await cleanTransfers(pool, staff, [ticket]);
   }
 });

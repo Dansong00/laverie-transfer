@@ -69,6 +69,7 @@ test("four SoHo orders complete a round trip with a Cents completion and a hando
     await arrivals.getByRole("link", { name: batch, exact: true }).click();
     await confirmAction(eastVillage, en.boardMarkBatchReceived);
     await confirmAction(eastVillage, t("en", "boardStartProcessingMany", { count: 4 }));
+    await expect(eastVillage.locator(".bd-head .badge")).toHaveText(en.phaseProcessing);
     await confirmAction(eastVillage, t("en", "boardMarkRemainingReady", { count: 4 }));
     await expect(eastVillage.locator(".bd-head .badge")).toHaveText(en.phaseReady);
     await expect(eastVillage.getByText(t("en", "boardReadyCount", { count: 4, total: 4 }))).toBeVisible();

@@ -50,11 +50,20 @@ function isMutationPost(url: string, method: string) {
   return path === "/api/batches" || path === "/api/staff";
 }
 
+function requestAction(request: Request) {
+  try {
+    const body = request.postDataJSON() as { action?: unknown; kind?: unknown };
+    return typeof body.action === "string" ? body.action : typeof body.kind === "string" ? body.kind : "";
+  } catch {
+    return "";
+  }
+}
+
 function watchMutation(page: Page) {
   let settled = false;
-  let finish: (result: { aborted: true } | { status: number }) => void = () => undefined;
+  let finish: (result: { aborted: true } | { status: number; action: string }) => void = () => undefined;
   let fail: (error: Error) => void = () => undefined;
-  const done = new Promise<{ aborted: true } | { status: number }>((resolve, reject) => {
+  const done = new Promise<{ aborted: true } | { status: number; action: string }>((resolve, reject) => {
     finish = resolve;
     fail = reject;
   });
@@ -65,7 +74,7 @@ function watchMutation(page: Page) {
   const onResponse = (result: Response) => {
     if (settled || !isMutationPost(result.url(), result.request().method())) return;
     cleanup();
-    finish({ status: result.status() });
+    finish({ status: result.status(), action: requestAction(result.request()) });
   };
   const onFailed = (request: Request) => {
     if (settled || !isMutationPost(request.url(), request.method())) return;
@@ -113,8 +122,10 @@ export async function confirmAction(page: Page, label: string, prompt?: string, 
     throw clickError;
   }
   const result = await mutation.done;
-  if ("status" in result && result.status >= 400 && result.status !== 409) {
-    throw new Error(`confirm "${label}" failed: ${result.status}`);
+  if ("status" in result && result.status >= 400) {
+    if (result.status !== 409 || !result.action) {
+      throw new Error(`confirm "${label}" failed: ${result.status}${result.action ? ` (${result.action})` : ""}`);
+    }
   }
   await expect(sheet).toBeHidden({ timeout: 10_000 });
 }
