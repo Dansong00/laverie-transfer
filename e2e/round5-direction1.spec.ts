@@ -1,8 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createPool } from "../db/client";
 import { t } from "../i18n";
+import { dueLabel } from "../i18n/dates";
 import { en } from "../i18n/en";
 import { cleanTransfers, signIn } from "./transfer-fixtures";
+
+const nyCalendar = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function dueOn(offsetDays: number) {
+  const [year, month, day] = nyCalendar.format(new Date()).split("-").map(Number);
+  if (!year || !month || !day) throw new Error("New York calendar date was unreadable");
+  return new Date(Date.UTC(year, month - 1, day + offsetDays, 17, 0, 0));
+}
 
 async function overflow(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -24,18 +38,19 @@ test("planned cards open the editor, rows open or remove, and send confirms onto
   try {
     await signIn(context, pool, staff, "+12125550161");
     await pool.query("update staff set name='Daniel Ansong' where id=$1", [staff[0]]);
+    const overdueAt = dueOn(-10);
     await pool.query(
       `insert into cents_orders
         (store_id, order_number, status, due_at, source, customer_first_name, customer_last_name, customer_last_initial, created_at, updated_at)
        values
-        ('soho',$1,'SUBMITTED','2026-12-14T17:00:00Z','fixture','Ada','Okafor','O',now(),now()),
-        ('soho',$2,'SUBMITTED','2026-12-16T17:00:00Z','fixture','Karin','Lindqvist','L',now(),now()),
-        ('soho',$3,'SUBMITTED','2026-12-07T17:00:00Z','fixture','Jordan','Phelps','P',now(),now()),
-        ('soho',$4,'SUBMITTED','2026-12-14T18:00:00Z','fixture','Dana','Whitfield','W',now(),now()),
-        ('soho',$5,'SUBMITTED','2026-12-16T17:00:00Z','fixture','Mateo','Castillo','C',now(),now()),
-        ('soho',$6,'SUBMITTED','2026-12-16T17:00:00Z','fixture','Astrid','Berg','B',now(),now()),
-        ('soho',$7,'SUBMITTED','2026-12-21T17:00:00Z','fixture','Elena','Novak','N',now(),now())`,
-      numbers,
+        ('soho',$1,'SUBMITTED',$8,'fixture','Ada','Okafor','O',now(),now()),
+        ('soho',$2,'SUBMITTED',$9,'fixture','Karin','Lindqvist','L',now(),now()),
+        ('soho',$3,'SUBMITTED',$10,'fixture','Jordan','Phelps','P',now(),now()),
+        ('soho',$4,'SUBMITTED',$11,'fixture','Dana','Whitfield','W',now(),now()),
+        ('soho',$5,'SUBMITTED',$12,'fixture','Mateo','Castillo','C',now(),now()),
+        ('soho',$6,'SUBMITTED',$13,'fixture','Astrid','Berg','B',now(),now()),
+        ('soho',$7,'SUBMITTED',$14,'fixture','Elena','Novak','N',now(),now())`,
+      [...numbers, dueOn(0), dueOn(2), overdueAt, dueOn(0), dueOn(2), dueOn(2), dueOn(8)],
     );
     await page.goto("/board?store=soho");
     await expect(page.getByRole("region", { name: en.phaseSent })).toContainText(en.boardNothingOnTheWay);
@@ -79,7 +94,7 @@ test("planned cards open the editor, rows open or remove, and send confirms onto
     await page.screenshot({ path: "/opt/cursor/artifacts/add-sheet-390.png" });
     expect(ids[0]).toBe(gone);
     expect(ids.slice(1)).toEqual([overdue, today, wedA, wedB, later]);
-    await expect(add.locator(".r4-due.is-over")).toHaveText(t("en", "overdueSince", { weekday: "Mon", date: "Dec 7" }));
+    await expect(add.locator(".r4-due.is-over")).toHaveText(dueLabel("en", overdueAt));
     await add.getByRole("button", { name: en.closeKeepsPicks }).click();
 
     await page.getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
@@ -175,8 +190,8 @@ test("Spanish edit copy fits at 320px, including Not saved", async ({ page, cont
     await pool.query(
       `insert into cents_orders
         (store_id, order_number, status, due_at, source, customer_first_name, customer_last_name, customer_last_initial, created_at, updated_at)
-       values ('soho',$1,'SUBMITTED','2026-12-14T17:00:00Z','fixture','Ada','Okafor','O',now(),now())`,
-      [ticket],
+       values ('soho',$1,'SUBMITTED',$2,'fixture','Ada','Okafor','O',now(),now())`,
+      [ticket, dueOn(0)],
     );
     await page.goto("/");
     await page.getByLabel(en.language).selectOption("es");
