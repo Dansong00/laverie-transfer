@@ -5,6 +5,6 @@ export const plannedRemovalNote = "planned-removal";
 
 export function removalReasonText(locale: Locale, reason: string | null | undefined) {
   if (!reason) return "";
-  if (reason === plannedRemovalNote) return t(locale, "plannedRemovalNote");
+  if (reason === plannedRemovalNote || reason === "Removed") return t(locale, "plannedRemovalNote");
   return reason;
 }

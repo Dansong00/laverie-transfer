@@ -15,8 +15,16 @@ function canCheck(command: BatchChange) {
   );
 }
 
+export type PlannedMemberResult = {
+  orderNumber: string;
+  dueAt: string | null;
+  customerFirstName: string | null;
+  customerLastName: string | null;
+  customerLastInitial: string | null;
+  isPersonalDetergent: boolean | null;
+};
 export type BatchSubmitResult =
-  | { ok: true; version: number; batchId: string; replayed: boolean; sent: boolean; cancelled: boolean }
+  | { ok: true; version: number; batchId: string; replayed: boolean; sent: boolean; cancelled: boolean; members?: PlannedMemberResult[] }
   | { ok: false; pending?: boolean; code?: string; version?: number };
 
 export function useBatchChange(staffId: string, origin: StoreId, locale: Locale) {
@@ -102,6 +110,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
           replayed: Boolean(result.replayed),
           sent: Boolean(result.result.sent),
           cancelled: Boolean(result.result.cancelled),
+          ...(Array.isArray(result.result.members) && { members: result.result.members }),
         };
         if (stay && !saved.sent && !saved.cancelled && !result.result.board && !result.result.contents) {
           setMessage("");

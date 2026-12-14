@@ -252,25 +252,19 @@ test("leaving during a save can finish it later, and a stale version retries on 
   const second = "RB-LEAVE-2";
   const plan = await openPlan(page, context, "+12125550175", [first, second]);
   try {
-    const paused: { resume: (() => Promise<void>) | null } = { resume: null };
     await page.route("**/api/batches", async (route) => {
-      if (!paused.resume) {
-        paused.resume = () => route.continue();
-        return;
-      }
-      await route.continue();
-    });
+      const result = await route.fetch();
+      expect(result.status()).toBe(200);
+      await route.abort();
+    }, { times: 1 });
     await page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) }).click();
-    await expect(page.getByText(en.savingChanges)).toBeVisible();
+    await expect(page.getByText(en.retryToCheck)).toBeVisible();
+    expect(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("planned-batch:")))).toBe(true);
     await page.getByRole("link", { name: plan.batch, exact: true }).click();
     await expect(page).toHaveURL(/\/board/);
-    expect(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("planned-batch:")))).toBe(true);
-    if (paused.resume) {
-      try { await paused.resume(); } catch { /* Navigation can drop the paused request. Retry sends it again. */ }
-    }
     await page.getByRole("link", { name: en.boardEditPlan, exact: true }).click();
-    const retry = page.getByRole("button", { name: en.retrySave, exact: true });
-    if (await retry.count()) await retry.click();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: en.savedChanges })).toBeVisible();
     await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) })).toHaveCount(0);
   } finally {
@@ -282,7 +276,8 @@ test("leaving during a save can finish it later, and a stale version retries on 
 test("retry reapplies a change onto the version another edit just saved", async ({ page, context }) => {
   const first = "RB-VER-1";
   const second = "RB-VER-2";
-  const plan = await openPlan(page, context, "+12125550176", [first, second]);
+  const third = "RB-VER-3";
+  const plan = await openPlan(page, context, "+12125550176", [first, second, third]);
   try {
     await page.evaluate(async ({ batch, order }) => {
       const response = await fetch("/api/batches", {
@@ -306,7 +301,65 @@ test("retry reapplies a change onto the version another edit just saved", async 
     await page.getByRole("button", { name: en.retrySave, exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: en.savedChanges })).toBeVisible();
     await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) })).toBeVisible();
+    await page.getByRole("button", { name: en.addOrders, exact: true }).click();
+    await page.getByRole("dialog", { name: en.addOrders }).getByRole("button", { name: t("en", "pickOrder", { id: third }) }).click();
+    await page.getByRole("button", { name: en.addOneOrder }).click();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: third }) })).toBeVisible();
+    const removed = await page.evaluate(async ({ batch, order }) => {
+      const response = await fetch("/api/batches", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          operationId: crypto.randomUUID(),
+          kind: "updateBatch",
+          origin: "soho",
+          batchId: batch,
+          expectedVersion: 4,
+          add: [],
+          remove: [{ orderNumber: order, note: "planned-removal" }],
+        }),
+      });
+      return response.ok ? "" : await response.text();
+    }, { batch: plan.batch, order: second });
+    expect(removed).toBe("");
+    await page.getByRole("button", { name: t("en", "removeFromBatch", { id: third }) }).click();
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: en.savedChanges })).toBeVisible();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: third }) })).toHaveCount(0);
   } finally {
+    await plan.cleanup();
+  }
+});
+
+test("undo after a lost removal is not undone by retry", async ({ page, context }) => {
+  const first = "RB-UNDO-1";
+  const plan = await openPlan(page, context, "+12125550177", [first, "RB-UNDO-2"]);
+  try {
+    await page.route("**/api/batches", async (route) => {
+      const result = await route.fetch();
+      expect(result.status()).toBe(200);
+      await route.abort();
+    }, { times: 1 });
+    await page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) }).click();
+    await expect(page.getByText(en.retryToCheck)).toBeVisible();
+    await page.reload();
+    const toast = page.locator(".rb-toast");
+    await expect(toast).toContainText(first);
+    await toast.getByRole("button", { name: en.undo, exact: true }).click();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) })).toBeVisible();
+    const retry = page.getByRole("button", { name: en.retrySave, exact: true });
+    if (await retry.isVisible()) await retry.click();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) })).toBeVisible();
+    const kept = await plan.pool.query(
+      "select order_number from batch_orders where batch_id=$1 and active and removed_at is null",
+      [plan.batch],
+    );
+    expect(kept.rows.map((row) => row.order_number)).toContain(first);
+  } finally {
+    await page.unroute("**/api/batches");
     await plan.cleanup();
   }
 });

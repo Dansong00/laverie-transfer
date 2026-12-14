@@ -11,6 +11,14 @@ import { advanceAtStore, isStoreAction } from "./processing";
 import { changeContents, type Confirmation } from "./contents";
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+export type PlannedMemberSnapshot = {
+  orderNumber: string;
+  dueAt: string | null;
+  customerFirstName: string | null;
+  customerLastName: string | null;
+  customerLastInitial: string | null;
+  isPersonalDetergent: boolean | null;
+};
 type Result = {
   batchId: string;
   version: number;
@@ -20,6 +28,7 @@ type Result = {
   contents?: true;
   confirmation?: Confirmation;
   correction?: CorrectionRecord;
+  members?: PlannedMemberSnapshot[];
 };
 type Outcome =
   | { ok: true; result: Result }
@@ -301,8 +310,43 @@ export async function saveBatch(token: string | undefined, input: unknown, check
       }
       return { ...outcome, replayed: true };
     }
+    async function respond(outcome: Saved | null): Promise<Saved | null> {
+      if (!outcome?.ok || kind !== "updateBatch" || outcome.result.cancelled) return outcome;
+      const [live] = await tx
+        .select({ version: batches.version })
+        .from(batches)
+        .where(eq(batches.id, outcome.result.batchId));
+      const rows = await tx
+        .select({
+          orderNumber: batchOrders.orderNumber,
+          dueAt: centsOrders.dueAt,
+          customerFirstName: centsOrders.customerFirstName,
+          customerLastName: centsOrders.customerLastName,
+          customerLastInitial: centsOrders.customerLastInitial,
+          isPersonalDetergent: centsOrders.isPersonalDetergent,
+        })
+        .from(batchOrders)
+        .innerJoin(
+          centsOrders,
+          and(eq(batchOrders.storeId, centsOrders.storeId), eq(batchOrders.orderNumber, centsOrders.orderNumber)),
+        )
+        .where(retained(outcome.result.batchId))
+        .orderBy(asc(batchOrders.orderNumber));
+      return {
+        ...outcome,
+        result: {
+          ...outcome.result,
+          ...(live && { version: live.version }),
+          members: rows.map((row) => ({
+            ...row,
+            dueAt: row.dueAt ? row.dueAt.toISOString() : null,
+          })),
+        },
+      };
+    }
     const previous = await replay();
-    if (previous || checkOnly) return previous;
+    if (checkOnly && !previous) return null;
+    if (previous || checkOnly) return respond(previous);
     const allowed = actor.role === "staff" || actor.role === "admin";
     const saved = await tx
       .insert(operations)
@@ -317,7 +361,7 @@ export async function saveBatch(token: string | undefined, input: unknown, check
       })
       .onConflictDoNothing()
       .returning({ id: operations.operationId });
-    if (!saved.length) return replay();
+    if (!saved.length) return respond(await replay());
     let outcome: Outcome;
     try {
       if (
@@ -339,6 +383,6 @@ export async function saveBatch(token: string | undefined, input: unknown, check
         ...(outcome.ok && { batchId: outcome.result.batchId }),
       })
       .where(eq(operations.operationId, operationId));
-    return { ...outcome, replayed: false };
+    return respond({ ...outcome, replayed: false });
   });
 }
