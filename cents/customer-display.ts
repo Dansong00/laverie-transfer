@@ -17,8 +17,8 @@ function clean(value: string | null | undefined) {
 }
 
 // Full last name is the large label, with the first name on the line under it.
-// Older rows that only stored a last initial keep today's "First L." as the
-// large label and leave the small line empty, matching the signed-off cards.
+// Older rows that only stored a last initial keep "First L" as the large label
+// and leave the small line empty. No period after a last initial.
 export function displayCustomerName(input: CustomerDisplayInput): CustomerDisplay {
   const first = clean(input.firstName);
   const last = clean(input.lastName);
@@ -26,9 +26,9 @@ export function displayCustomerName(input: CustomerDisplayInput): CustomerDispla
   if (last) {
     return { primary: last.replaceAll("-", nonBreakingHyphen), secondary: first };
   }
-  if (first && initial) return { primary: `${first}${nonBreakingSpace}${initial}.`, secondary: "" };
+  if (first && initial) return { primary: `${first}${nonBreakingSpace}${initial}`, secondary: "" };
   if (first) return { primary: first, secondary: "" };
-  if (initial) return { primary: `${initial}.`, secondary: "" };
+  if (initial) return { primary: initial, secondary: "" };
   return { primary: "", secondary: "" };
 }
 

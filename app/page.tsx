@@ -5,7 +5,8 @@ import { t } from "../i18n";
 import { Suspense } from "react";
 import { staffLabel } from "../staff/label";
 import { requestLocale, requestProfile } from "../staff/request-profile";
-import { saveLanguage, signOut } from "./sign-in-actions";
+import { saveLanguage } from "./sign-in-actions";
+import { SignOutButton } from "./ui/sign-out-button";
 import { SignIn } from "./sign-in";
 
 export default function Home() {
@@ -44,7 +45,7 @@ async function StaffAccess() {
         </select>
         <button className="btn btn-outline">{t(locale, "saveLanguage")}</button>
       </form>
-      <form className="profile-signout" action={signOut}><button className="btn btn-outline btn-danger">{t(locale, "signOut")}</button></form>
+      <SignOutButton label={t(locale, "signOut")} className="profile-signout" buttonClassName="btn btn-outline btn-danger" />
     </main>
   </>;
 }

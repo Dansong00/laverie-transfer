@@ -5,7 +5,7 @@ import { createPool } from "../db/client";
 import { t } from "../i18n";
 import { en } from "../i18n/en";
 import fixture from "../fixtures/order-created.json";
-import { cleanTransfers, confirmAction, signIn } from "./transfer-fixtures";
+import { cleanTransfers, confirmAction, sendPlannedBatch, signIn } from "./transfer-fixtures";
 
 test("four SoHo orders complete a round trip with a Cents completion and a handoff history for each order", async ({
   browser,
@@ -61,7 +61,7 @@ test("four SoHo orders complete a round trip with a Cents completion and a hando
     }
     await soho.getByRole("button", { name: en.ordersCreatePlan }).click();
     const batch = await soho.getByRole("heading", { name: /^SOHO-B/ }).innerText();
-    await confirmAction(soho, en.ordersMarkSent, t("en", "ordersConfirmSendMany", { batch, count: 4 }));
+    await sendPlannedBatch(soho, en.ordersMarkSent);
     await expect(soho.getByText(t("en", "ordersSentStatus", { batch }))).toBeVisible();
 
     await eastVillage.goto("/board?store=east_village");

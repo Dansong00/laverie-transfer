@@ -32,12 +32,7 @@ function isMoveBack(entry: HistoryEntry) {
 }
 
 function verb(locale: Locale, entry: HistoryEntry) {
-  if (isMoveBack(entry)) {
-    const phase = phaseLabel(locale, entry.handoff.toPhase);
-    return entry.reason
-      ? t(locale, "eventMovedBack", { phase, reason: entry.reason })
-      : t(locale, "eventMovedBackPlain", { phase });
-  }
+  if (isMoveBack(entry)) return t(locale, "eventMovedBackPlain", { phase: phaseLabel(locale, entry.handoff.toPhase) });
   const key: Record<string, MessageKey> = {
     startProcessing: "eventStarted",
     markReady: "eventReady",
@@ -59,7 +54,7 @@ export function latestEvent(locale: Locale, entry: HistoryEntry, origin: string,
     store,
     verb: verb(locale, entry),
     time: `${clocks[locale].format(entry.handoff.at)} ET`,
-    line: `${who} · ${store} ${verb(locale, entry)}`,
+    line: `${who} ${verb(locale, entry)} ${t(locale, "atStore", { store })}`,
   };
 }
 
@@ -99,7 +94,7 @@ export function OrderHistory({ entries, locale, origin, destination, phase }: {
           <span className="d" aria-hidden="true" />
           <div>
             <div className="ph">{description(locale, entry)}{back && <span className="exc-tag">{t(locale, "exception")}</span>}</div>
-            <div className="by"><b>{staffLabel(entry.staffName)}</b> · {place}</div>
+            <div className="by"><b>{staffLabel(entry.staffName)}</b> {verb(locale, entry)} {t(locale, "atStore", { store: place })}</div>
             {entry.reason && <div className="exc-note">{t(locale, "boardReason", { reason: entry.reason })}</div>}
           </div>
           <time className="at" dateTime={entry.handoff.at.toISOString()}>{clocks[locale].format(entry.handoff.at)} ET</time>
@@ -144,7 +139,7 @@ export function HistoryTimeline({ entries, currentPhases, locale, origin, destin
           <span className="d" aria-hidden="true" />
           <div>
             <div className="ph">{description(locale, item)}</div>
-            <div className="by"><b>{staffLabel(item.staffName)}</b> · {place}</div>
+            <div className="by"><b>{staffLabel(item.staffName)}</b> {verb(locale, item)} {t(locale, "atStore", { store: place })}</div>
             {commonReason && <div className="exc-note">{t(locale, "boardReason", { reason: commonReason })}</div>}
             <details className="handoff-step">
               <summary>{t(locale, "operationIdLabel", { id })}</summary>

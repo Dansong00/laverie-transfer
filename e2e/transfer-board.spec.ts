@@ -130,7 +130,7 @@ test("two staff see departures across phones, with independent section preferenc
     await page.getByLabel(en.boardCorrectionReason).fill("Driver has not left yet");
     await page.getByRole("button", { name: en.boardSaveCorrection }).click();
     await expect(page.locator(".bd-head .badge")).toHaveText(en.phasePlanned);
-    await expect(page.getByText(t("en", "boardReadyCount", { count: 0, total: 1 }))).toBeVisible();
+    await expect(page.locator(".plan-screen .prog")).toHaveCount(0);
     await page.locator("details.acc > summary").click();
     await expect(page.getByText(t("en", "boardReason", { reason: "Driver has not left yet" }))).toBeVisible();
   } finally {

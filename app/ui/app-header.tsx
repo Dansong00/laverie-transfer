@@ -20,7 +20,10 @@ export function AppHeader({ locale, actor, store }: Props) {
           <Image className="wordmark" src="/brand/laverie.webp" alt="Laverie" width={1500} height={428} />
         </Link>
         <div className="who-menu">
-          <div className="who"><strong>{staffLabel(actor.name)} · {t(locale, admin ? "admin" : "staff")}</strong></div>
+          <div className="who who-stack">
+            <strong>{staffLabel(actor.name)}</strong>
+            <span className="who-role">{t(locale, admin ? "admin" : "staff")}</span>
+          </div>
           <AccountMenu locale={locale} admin={admin} />
         </div>
       </header>

@@ -4,7 +4,7 @@ import { createPool } from "../db/client";
 import { batchErrors } from "../i18n/batch-errors";
 import { t } from "../i18n";
 import { en } from "../i18n/en";
-import { cleanTransfers, confirmAction, signIn } from "./transfer-fixtures";
+import { cleanTransfers, confirmAction, sendPlannedBatch, signIn } from "./transfer-fixtures";
 
 const reasonJoin = " — ";
 
@@ -34,7 +34,7 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     await page.getByRole("checkbox", { name: "#" + second, exact: true }).check();
     await page.getByRole("button", { name: en.ordersCreatePlan }).click();
     const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
-    await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendMany", { batch, count: 2 }));
+    await sendPlannedBatch(page, en.ordersMarkSent);
     await expect(page.getByText(t("en", "ordersSentStatus", { batch }))).toBeVisible();
     await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
     await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
@@ -155,7 +155,7 @@ test("a stale move-back shows the error inside the sheet and refresh recovers", 
     await page.getByRole("checkbox", { name: "#" + ticket, exact: true }).check();
     await page.getByRole("button", { name: en.ordersCreatePlan }).click();
     const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
-    await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendOne", { batch }));
+    await sendPlannedBatch(page, en.ordersMarkSent);
     await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
     await confirmAction(page, en.boardMarkBatchReceived);
     await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReceived);
@@ -202,7 +202,7 @@ test("an order sheet still closes while a change is uncertain", async ({ page, c
     await page.getByRole("checkbox", { name: "#" + ticket, exact: true }).check();
     await page.getByRole("button", { name: en.ordersCreatePlan }).click();
     const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
-    await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendOne", { batch }));
+    await sendPlannedBatch(page, en.ordersMarkSent);
     await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
     await page.route("**/api/batches**", route => route.abort());
     await confirmAction(page, en.boardMarkBatchReceived);
