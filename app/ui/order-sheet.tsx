@@ -14,7 +14,7 @@ import { ConfirmSheet } from "./confirm-sheet";
 
 type Props = {
   locale: Locale; number: string; name: CustomerDisplay; batch: string; origin: string; destination: string;
-  phase: string; detergent: boolean; bags?: number; due?: string;
+  phase: string; detergent: boolean; bags?: number; due?: string; overdue?: boolean;
   showReturnHint: boolean; ready: number; total: number;
   latest?: { who: string; verb: string; store: string }; latestTime?: string;
   advance?: StoreAction; back?: Omit<Extract<PhaseCorrection, { kind: "stepBackOrder" }>, "reason">; children: ReactNode;
@@ -53,7 +53,7 @@ function useSwipeClose(onClose: () => void, enabled: boolean) {
   return { onPointerDown, onPointerUp, onPointerCancel };
 }
 
-export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, due, showReturnHint, ready, total, latest, latestTime, advance, back, children }: Props) {
+export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, due, overdue, showReturnHint, ready, total, latest, latestTime, advance, back, children }: Props) {
   const [view, setView] = useState<"closed" | "order" | "advance" | "back">("closed");
   const [menu, setMenu] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
@@ -90,7 +90,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
         </span>
       </span>
       <span className="ord-sub">
-        {due ? <span className="r4-due">{due}</span> : <span className={`badge badge-${badge}`}>{phaseLabel(locale, phase)}</span>}
+        {due ? <span className={`r4-due${overdue ? " is-over" : ""}`}>{due}</span> : <span className={`badge badge-${badge}`}>{phaseLabel(locale, phase)}</span>}
         {detergent && <span className="badge badge-hold">{t(locale, "personalDetergent")}</span>}
       </span>
       <span className="chev" aria-hidden="true"><RowChevron /></span>

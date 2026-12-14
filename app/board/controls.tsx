@@ -73,7 +73,8 @@ export function SectionFilter({ groups, visible, staffId, store, names, locale, 
   const key = "laverie:board-sections:" + staffId;
   const draft = useSyncExternalStore(subscribe, () => readDraft(key), () => null);
   const selected = draft === null ? visible : draft.split(",");
-  const hiddenCount = groups.filter(group => !selected.includes(group.id)).length;
+  const choosable = groups.filter(group => group.id !== "sent");
+  const hiddenCount = choosable.filter(group => !selected.includes(group.id)).length;
   const panel = useRef<HTMLDetailsElement>(null);
   function close() {
     if (panel.current) {
@@ -102,10 +103,10 @@ export function SectionFilter({ groups, visible, staffId, store, names, locale, 
           <p className="view-default-note">{t(locale, "boardFilterNote")}</p>
           <fieldset disabled={pending}>
             <legend className="sr-only">{t(locale, "boardShowSections")}</legend>
-            {groups.map(({ id, name }) => <label key={id} className="view-option">
+            {choosable.map(({ id, name }) => <label key={id} className="view-option">
               <input type="checkbox" name="section" value={id} checked={selected.includes(id)}
                 onChange={event => {
-                  const next = groups.filter(group => group.id === id ? event.target.checked : selected.includes(group.id));
+                  const next = choosable.filter(group => group.id === id ? event.target.checked : selected.includes(group.id));
                   writeDraft(key, next.map(group => group.id).join(","));
                 }} />{name}
             </label>)}
@@ -120,8 +121,8 @@ export function SectionFilter({ groups, visible, staffId, store, names, locale, 
     </StoreBar>
     <div className="e2e-body">
       <div className="cta-row"><Link className="btn" href={"/orders?store=" + store}>{t(locale, "boardCreateTransfer")}</Link></div>
-      {hiddenCount === groups.length && <p>{t(locale, "boardHiddenSections")}</p>}
-      {groups.map(({ id, name, content }) => <section key={id} className="board-group" aria-label={name} hidden={!selected.includes(id)}>
+      {hiddenCount === choosable.length && <p>{t(locale, "boardHiddenSections")}</p>}
+      {groups.map(({ id, name, content }) => <section key={id} className="board-group" aria-label={name} hidden={id !== "sent" && !selected.includes(id)}>
         <h2 className="group-label">{name}</h2>{content}
       </section>)}
     </div>

@@ -33,6 +33,8 @@ function toPlanOrder(locale: Locale, order: {
     primary: name.primary,
     secondary: name.secondary,
     due: dueLabel(locale, order.dueAt),
+    dueAt: order.dueAt ? order.dueAt.toISOString() : null,
+    bags: null,
     detergent: order.isPersonalDetergent === true,
   };
 }

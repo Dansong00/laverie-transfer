@@ -51,12 +51,12 @@ test("Spanish stays on the board, batch detail, and profile after reload and a n
     const card = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: batch, exact: true }) });
     await expect(card).toContainText("por Sam");
     await expect(card).toContainText(t("es", "easternTime"));
+    await expect(card.getByRole("link", { name: t("es", "boardEditPlan"), exact: true })).toBeVisible();
     await card.getByRole("link", { name: batch, exact: true }).click();
 
     await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: t("es", "boardOrders"), exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: t("es", "handoffHistory"), exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: t("es", "boardEditPlan") })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /En este lote/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: t("es", "ordersCancelBatch"), exact: true })).toBeVisible();
     const padding = await page.locator(".e2e-body.has-dock").evaluate(node =>
       Number.parseFloat(getComputedStyle(node).paddingBottom));
     expect(padding).toBeGreaterThanOrEqual(140);
@@ -78,7 +78,7 @@ test("Spanish stays on the board, batch detail, and profile after reload and a n
     await expect(signedOut.getByRole("heading", { name: t("es", "board"), exact: true })).toBeVisible();
     await expect(signedOut.locator(".updated")).toHaveText(/^Actualizado/);
     await signedOut.getByRole("link", { name: batch, exact: true }).click();
-    await expect(signedOut.getByRole("heading", { name: t("es", "handoffHistory"), exact: true })).toBeVisible();
+    await expect(signedOut.getByRole("heading", { name: /En este lote/ })).toBeVisible();
   } finally {
     await fresh.close();
     await pool.query("delete from otp_codes where phone=$1", [phone]);
