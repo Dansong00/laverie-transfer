@@ -48,5 +48,12 @@ export async function confirmAction(page: Page, label: string, prompt?: string, 
   await scope.getByRole("button", { name: label, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: label, exact: true });
   if (prompt) await expect(sheet.locator("p")).toHaveText(prompt);
-  await sheet.getByRole("button", { name: label, exact: true }).click();
+  const confirm = sheet.getByRole("button", { name: label, exact: true });
+  try {
+    // Confirming closes the sheet immediately, so a slow click can lose the button after the action starts.
+    await confirm.click({ timeout: 10_000 });
+  } catch (error) {
+    if (await sheet.isHidden()) return;
+    throw error;
+  }
 }
