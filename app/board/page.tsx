@@ -12,6 +12,7 @@ import { phaseLabel } from "../../i18n/transfer";
 import { displayCustomerName } from "../../cents/customer-display";
 import { stores, type StoreId } from "../../db/eligible-orders";
 import { boardSections } from "../../db/schema";
+import { staffLabel } from "../../staff/label";
 import { requestLocale, requestProfile } from "../../staff/request-profile";
 import { getStaffPreferences } from "../../staff/preferences";
 import { getBatch, listBatchesForStore, type Section } from "../../transfer/board";
@@ -202,7 +203,7 @@ async function BatchDetail({ id, store, admin, locale }: {
         <h2 className="group-label">{t(locale, "emptyCorrections")}</h2>
         {detail.emptyCorrections.map(c => <div className="correction-callout" key={c.operationId}>
           <strong>{phaseLabel(locale, c.fromPhase)} → {phaseLabel(locale, c.toPhase)}</strong> · {c.reason}
-          <small>{c.staffName} · {formatLocalDate(locale, c.at)}</small>
+          <small>{staffLabel(c.staffName)} · {formatLocalDate(locale, c.at)}</small>
           <small className="op-id">{t(locale, "operationIdLabel", { id: c.operationId })}</small>
         </div>)}
       </section>}

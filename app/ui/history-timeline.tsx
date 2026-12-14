@@ -3,6 +3,7 @@ import { stores, type StoreId } from "../../db/eligible-orders";
 import { t, type Locale, type MessageKey } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import { formatLocalDate } from "../../i18n/dates";
+import { staffLabel } from "../../staff/label";
 
 type History = NonNullable<Awaited<ReturnType<typeof getBatch>>>["history"];
 export type HistoryEntry = History[number];
@@ -51,7 +52,7 @@ function verb(locale: Locale, entry: HistoryEntry) {
 
 export function latestEvent(locale: Locale, entry: HistoryEntry, origin: string, destination: string) {
   const store = stores[actingStore(origin, destination, entry.handoff.toPhase)];
-  const who = entry.staffName.trim().split(/\s+/)[0];
+  const who = staffLabel(entry.staffName);
   return {
     who,
     store,
@@ -103,7 +104,7 @@ export function OrderHistory({ entries, locale, origin, destination, phase }: {
           <span className="d" aria-hidden="true" />
           <div>
             <div className="ph">{description(locale, entry)}{back && <span className="exc-tag">{t(locale, "exception")}</span>}</div>
-            <div className="by"><b>{entry.staffName.trim().split(/\s+/)[0]}</b> · {place}</div>
+            <div className="by"><b>{staffLabel(entry.staffName)}</b> · {place}</div>
             {entry.reason && <div className="exc-note">{t(locale, "boardReason", { reason: entry.reason })}</div>}
           </div>
           <time className="at" dateTime={entry.handoff.at.toISOString()}>{clocks[locale].format(entry.handoff.at)} ET</time>
@@ -160,7 +161,7 @@ export function HistoryTimeline({ entries, currentPhases, locale, origin, destin
           <span className="d" aria-hidden="true" />
           <div>
             <div className="ph">{description(locale, item)}</div>
-            <div className="by"><b>{item.staffName.trim().split(/\s+/)[0]}</b> · {place}</div>
+            <div className="by"><b>{staffLabel(item.staffName)}</b> · {place}</div>
             {commonReason && <div className="exc-note">{t(locale, "boardReason", { reason: commonReason })}</div>}
             <details className="handoff-step">
               <summary>{t(locale, "operationIdLabel", { id })}</summary>

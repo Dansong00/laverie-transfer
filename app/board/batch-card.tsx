@@ -3,6 +3,7 @@ import { stores, type StoreId } from "../../db/eligible-orders";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import type { listBatchesForStore } from "../../transfer/board";
+import { staffLabel } from "../../staff/label";
 import { StoreButton } from "./store-actions";
 
 type Card = Awaited<ReturnType<typeof listBatchesForStore>>[number];
@@ -23,7 +24,7 @@ export function BatchCard({ card, store, locale }: { card: Card; store: StoreId;
   const destination = card.destination as StoreId;
   const command = { kind: "runAction" as const, origin, store, batchId: card.id, expectedVersion: card.version };
   const mixed = card.ready > 0 && card.ready < card.total;
-  const actor = card.activity?.staffName.trim().split(/\s+/)[0];
+  const actor = card.activity ? staffLabel(card.activity.staffName) : "";
   const when = card.activity ? `${clocks[locale].format(card.activity.at)} ET` : "";
   return <li className={`bt s-${slug(phase)}`}>
     <Link className="bt-body" href={href} aria-label={card.id}>

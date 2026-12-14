@@ -32,6 +32,7 @@ export function StepBackSheet({ locale, title, description, disabled, onClose, o
   const saved = other ? trimmed : trimmed && chipLabel ? chipLabel + reasonJoin + trimmed : chipLabel ?? "";
   const chipReady = saved.length > 0 && saved.length <= correctionReasonLimit
     && (chip === "reasonMislabeled" || chip === "reasonWrongOrder" || (other && trimmed.length > 0));
+  const hold = Boolean(alert) && !uncertain;
   return <Sheet open title={title} closeLabel={t(locale, "cancel")} onClose={onClose}>
     {alert ? <div className="banner banner-warn" role="alert">
       <p>{alert}</p>
@@ -42,7 +43,7 @@ export function StepBackSheet({ locale, title, description, disabled, onClose, o
     <p>{description}</p>
     {chips ? <form onSubmit={event => {
       event.preventDefault();
-      if (chipReady && saved && !disabled) onSave(saved);
+      if (chipReady && saved && !disabled && !hold) onSave(saved);
     }}>
       <span className="field-label" id={field + "-reason"}>{t(locale, "boardCorrectionReason")}</span>
       <div className="rchips" role="group" aria-labelledby={field + "-reason"}>
@@ -58,7 +59,7 @@ export function StepBackSheet({ locale, title, description, disabled, onClose, o
       <input id={field} className="input note-input" maxLength={noteMax} value={note}
         required={other} aria-label={noteLabel} placeholder={noteLabel}
         onChange={event => setNote(event.target.value.slice(0, noteMax))} />
-      <button className="btn btn-ink" disabled={disabled || !chipReady}>{t(locale, "moveBack")}</button>
+      <button className="btn btn-ink" disabled={disabled || !chipReady || hold}>{t(locale, "moveBack")}</button>
     </form> : <form onSubmit={event => {
       event.preventDefault();
       if (reason.trim() && !disabled) onSave(reason.trim());

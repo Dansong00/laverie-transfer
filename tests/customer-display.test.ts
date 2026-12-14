@@ -26,10 +26,10 @@ test("customerName keeps the full last name and a derived initial", () => {
 
 test("did not travel is not described as a move-back", () => {
   const missed = latestEvent("en", handoff("correctSentMembership", "sent", "did_not_travel"), "soho", "east_village");
-  expect(missed.line).toBe("Nia · SoHo Did not travel");
+  expect(missed.line).toBe("Nia M. · SoHo Did not travel");
   expect(missed.verb).not.toContain("moved back");
   const plain = latestEvent("en", handoff("stepBackOrder", "processing", "received"), "soho", "east_village");
-  expect(plain.line).toBe("Nia · East Village moved back to Received");
+  expect(plain.line).toBe("Nia M. · East Village moved back to Received");
   expect(plain.line.endsWith(" ·")).toBe(false);
 });
 

@@ -144,6 +144,7 @@ test("a stale move-back shows the error inside the sheet and refresh recovers", 
     const alert = moveBack.getByRole("alert");
     await expect(alert).toBeVisible();
     await expect(alert).toContainText(batchErrors.BATCH_VERSION_CONFLICT.en);
+    await expect(moveBack.getByRole("button", { name: en.moveBack })).toBeDisabled();
     await expect(moveBack.getByRole("button", { name: en.reasonMislabeled })).toHaveAttribute("aria-pressed", "true");
     await expect(moveBack.getByLabel(en.moveBackNoteOptional)).toHaveValue("keep this note");
     await alert.getByRole("button", { name: en.refreshBatch }).click();

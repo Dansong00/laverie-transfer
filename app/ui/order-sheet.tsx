@@ -25,7 +25,7 @@ function Dots() {
 export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, showReturnHint, ready, total, latest, latestTime, advance, back, children }: Props) {
   const [view, setView] = useState<"closed" | "order" | "advance" | "back">("closed");
   const [menu, setMenu] = useState(false);
-  const { submit, busy, uncertain, message } = useBoardChanges();
+  const { submit, busy, uncertain, message, setMessage } = useBoardChanges();
   const disabled = busy || uncertain;
   const close = () => { setMenu(false); setView("closed"); };
   const title = customerAccessibleLabel(number, name);
@@ -81,7 +81,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
               aria-label={t(locale, "moreOrderActions")} onClick={() => setMenu(!menu)}><Dots /></button>
           </div>}
           {menu && back && <div className="more-menu" role="menu">
-            <button type="button" role="menuitem" onClick={() => { setMenu(false); setView("back"); }}>{backLabel}</button>
+            <button type="button" role="menuitem" onClick={() => { setMessage(""); setMenu(false); setView("back"); }}>{backLabel}</button>
           </div>}
         </div>
       </article>
@@ -94,6 +94,6 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
       description={t(locale, "moveBackNeedReason", { from: phaseLabel(locale, phase), to: phaseLabel(locale, backPhase) })}
       alert={message} uncertain={uncertain} recoverBusy={busy}
       onRecover={() => { if (uncertain) void submit(); else window.location.reload(); }}
-      onClose={() => setView("order")} onSave={reason => { void submit({ ...back, reason }); }} />}
+      onClose={() => { setMessage(""); setView("order"); }} onSave={reason => { void submit({ ...back, reason }); }} />}
   </>;
 }

@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { t, type Locale } from "../../i18n";
 import { translateApiError } from "../../i18n/api-errors";
 import type { DirectoryMember, StaffChange } from "../../staff/directory";
+import { staffLabel } from "../../staff/label";
 
 export function Directory({ actorId, members, locale }: {
   actorId: string;
@@ -118,19 +119,19 @@ export function Directory({ actorId, members, locale }: {
           const accessLabel = t(locale, person.active ? "staffDisable" : "staffEnable");
           return <li className="staff-row-admin" key={person.id}>
             <div className={person.active ? "staff-summary" : "staff-summary inactive"}>
-              <h2 className="staff-name">{person.name}</h2>
+              <h2 className="staff-name">{staffLabel(person.name)}</h2>
               <p className="staff-meta">{t(locale, person.role === "admin" ? "admin" : "staff")} · {person.phone} · {t(locale, person.active ? "staffActive" : "staffDisabled")}</p>
             </div>
             {person.id === actorId ? <span className="badge">{t(locale, "staffYou")}</span>
               : !person.active && <span className="badge">{t(locale, "staffDisabled")}</span>}
             <div className="staff-actions">
               {person.active && <button type="button" className="btn btn-outline" disabled={busy} onClick={() => setConfirmation({
-                title: roleLabel, prompt: t(locale, newRole === "admin" ? "staffConfirmMakeAdmin" : "staffConfirmMakeStaff", { name: person.name }),
+                title: roleLabel, prompt: t(locale, newRole === "admin" ? "staffConfirmMakeAdmin" : "staffConfirmMakeStaff", { name: staffLabel(person.name) }),
                 change: { kind: "updateStaffRole", targetStaffId: person.id, role: newRole },
               })}>{roleLabel}</button>}
               <button type="button" className={person.active ? "btn btn-destructive" : "btn btn-outline"} disabled={busy}
                 onClick={() => setConfirmation({
-                  title: accessLabel, prompt: t(locale, person.active ? "staffConfirmDisable" : "staffConfirmEnable", { name: person.name }),
+                  title: accessLabel, prompt: t(locale, person.active ? "staffConfirmDisable" : "staffConfirmEnable", { name: staffLabel(person.name) }),
                   change: { kind: person.active ? "disableStaff" : "enableStaff", targetStaffId: person.id },
                 })}>{accessLabel}</button>
             </div>

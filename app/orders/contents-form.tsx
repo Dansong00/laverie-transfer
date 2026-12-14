@@ -6,6 +6,7 @@ import { formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import type { OrderConfirmation } from "./planner";
+import { staffLabel } from "../../staff/label";
 import type { contentsHistory } from "../../transfer/contents";
 
 export type SentTrip = Awaited<ReturnType<typeof contentsHistory>> & {
@@ -141,7 +142,7 @@ export function ContentsForm({
                 {t(locale,
                   m.removalKind === "correctSentMembership" ? "didNotTravel" : "ordersRemovedBeforeDeparture",
                 )}
-                {" · "}{m.reason} · {m.removedBy} · <HistoryTime locale={locale} at={m.removedAt!} />
+                {" · "}{m.reason} · {m.removedBy ? staffLabel(m.removedBy) : ""} · <HistoryTime locale={locale} at={m.removedAt!} />
               </li>
             ))}
           </ul>
@@ -162,7 +163,7 @@ export function ContentsForm({
                     : h.reason
                       ? t(locale, "ordersMovedBack", { phase: phaseLabel(locale, h.toPhase), reason: h.reason })
                       : phaseLabel(locale, h.toPhase)}{" "}
-                <span className="step-who">{h.name} · <HistoryTime locale={locale} at={h.at} /></span>
+                <span className="step-who">{staffLabel(h.name)} · <HistoryTime locale={locale} at={h.at} /></span>
               </div>
             </li>
           ))}
@@ -174,7 +175,7 @@ export function ContentsForm({
           <ul>
             {trip.emptyCorrections.map((c) => (
               <li className="correction-callout" key={c.operationId}>
-                {phaseLabel(locale, c.fromPhase)} → {phaseLabel(locale, c.toPhase)} · {c.reason} · {c.staffName}
+                {phaseLabel(locale, c.fromPhase)} → {phaseLabel(locale, c.toPhase)} · {c.reason} · {staffLabel(c.staffName)}
                 {" · "}<HistoryTime locale={locale} at={c.at} />
                 {" · "}{t(locale, "operationIdLabel", { id: c.operationId })}
               </li>
@@ -190,10 +191,10 @@ export function ContentsForm({
               <li className="stamp" key={c.at}>
                 {c.orderKeys.length
                   ? t(locale, "ordersConfirmed", {
-                      name: c.name,
+                      name: staffLabel(c.name),
                       numbers: c.orderKeys.map((key) => "#" + key.orderNumber).join(", "),
                     })
-                  : t(locale, "ordersConfirmedEmpty", { name: c.name })}
+                  : t(locale, "ordersConfirmedEmpty", { name: staffLabel(c.name) })}
                 {" · "}<HistoryTime locale={locale} at={c.at} />
               </li>
             ))}
