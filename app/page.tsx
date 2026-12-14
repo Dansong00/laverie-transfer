@@ -15,14 +15,14 @@ export default function Home() {
 
 async function StaffAccess() {
   const actor = await requestProfile();
+  const locale = await requestLocale();
   if (!actor) return <>
     <div className="brand-bar" />
     <main className="e2e auth">
       <Image className="wordmark" src="/brand/laverie.webp" alt="Laverie" width={1500} height={428} priority />
-      <SignIn />
+      <SignIn locale={locale} />
     </main>
   </>;
-  const locale = await requestLocale();
   return <>
     <AppHeader actor={actor} locale={locale} />
     <main className="e2e-body profile-page">
@@ -40,8 +40,8 @@ async function StaffAccess() {
       <form className="card profile-card" action={saveLanguage}>
         <label className="field-label" htmlFor="locale">{t(locale, "language")}</label>
         <select className="input" id="locale" name="locale" defaultValue={locale} key={locale}>
-          <option value="en" lang="en">English</option>
-          <option value="es" lang="es">Español</option>
+          <option value="en" lang="en">{t(locale, "languageNameEn")}</option>
+          <option value="es" lang="es">{t(locale, "languageNameEs")}</option>
         </select>
         <button className="btn btn-outline">{t(locale, "saveLanguage")}</button>
       </form>

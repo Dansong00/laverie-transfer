@@ -21,7 +21,7 @@ Also try the receive button and read its confirmation aloud, for example “¿Ma
 
 Pending staff review for the shared menu and dialogs: Open menu / Abrir menú, Close menu / Cerrar menú, Cancel / Cancelar, Close / Cerrar, Done / Listo.
 
-Pending staff review for the transfer board: “Guardar como predeterminado”, “Actualizado ahora”, “Actualizado hace {seconds} s”, “{count} secciones ocultas”, and “Desmarca una sección para ocultarla. Guarda la selección como predeterminada.”
+Pending staff review for the transfer board: “Guardar como predeterminado”, “Actualizado ahora”, “Actualizado hace 1 segundo”, “Actualizado hace {seconds} segundos”, “Actualizado hace 1 minuto”, “Actualizado hace {minutes} minutos”, “{count} secciones ocultas”, and “Desmarca una sección para ocultarla. Guarda la selección como predeterminada.”
 
 Pending staff review for batch detail and corrections
 
@@ -44,7 +44,7 @@ Pending staff review for Profile and Staff admin
 
 - Esta es la cuenta que quedará registrada en las entregas.
 - Tienda
-- No está vinculada a una tienda. Cambia de tablero para trabajar en SoHo o East Village.
+- No tienes una tienda asignada. Cambias de tablero para trabajar en SoHo o East Village.
 - Solo un administrador puede añadir o deshabilitar personal. Al deshabilitar a alguien, su sesión se cierra de inmediato.
 - La persona nueva podrá iniciar sesión con un código enviado por SMS a este número.
 - Tú

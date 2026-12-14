@@ -12,7 +12,7 @@ export function StoreBar({ store, names, locale, updatedAt, children }: Props) {
     <div className="store-bar-inner">
       <div className="store-bar-row store-bar-title">
         <h2 className="store-name">{names[store]}</h2>
-        <UpdatedAgo key={updatedAt} updatedAt={updatedAt} locale={locale} />
+        <UpdatedAgo updatedAt={updatedAt} locale={locale} />
       </div>
       <div className="store-bar-row store-bar-controls">
         <nav className="switch store-switch" aria-label={t(locale, "store")}>

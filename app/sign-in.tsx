@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { t, type Locale } from "../i18n";
 import { requestCode, verifyCode } from "./sign-in-actions";
 
-export function SignIn() {
+export function SignIn({ locale }: { locale: Locale }) {
   const [phone, setPhone] = useState("");
   const [enterCode, setEnterCode] = useState(false);
   const [code, setCode] = useState("");
@@ -50,13 +51,13 @@ export function SignIn() {
         setSeconds(result.retrySeconds);
         if (result.limited) {
           listener.current?.abort();
-          setMessage("Please wait before requesting another code.");
+          setMessage(t(locale, "signInWait"));
         } else {
           setEnterCode(true);
         }
       } catch {
         listener.current?.abort();
-        setMessage("Couldn’t request a code. Check your connection and try again.");
+        setMessage(t(locale, "signInRequestFailed"));
       }
     });
   }
@@ -67,16 +68,16 @@ export function SignIn() {
         const error = await verifyCode(phone, code);
         if (error) setMessage(error);
       } catch {
-        setMessage("Couldn’t verify the code. Check your connection and try again.");
+        setMessage(t(locale, "signInVerifyFailed"));
       }
     });
   }
 
   return <>
-    <h1>{enterCode ? "Check your texts" : "Sign in"}</h1>
+    <h1>{enterCode ? t(locale, "signInCheckTexts") : t(locale, "signInTitle")}</h1>
     <form onSubmit={event => { event.preventDefault(); if (enterCode) verify(); else send(); }}>
       {enterCode ? <>
-        <label className="field-label" htmlFor="otp">One-time code</label>
+        <label className="field-label" htmlFor="otp">{t(locale, "signInOneTimeCode")}</label>
         <div className="otp-wrap">
           <input ref={input} className="otp-real" id="otp" name="otp" type="text"
             inputMode="numeric" autoComplete="one-time-code" autoCapitalize="off" autoCorrect="off"
@@ -92,26 +93,26 @@ export function SignIn() {
           </div>
         </div>
       </> : <>
-        <label className="field-label" htmlFor="phone">Mobile number</label>
+        <label className="field-label" htmlFor="phone">{t(locale, "mobileNumber")}</label>
         <input className="tel-input" id="phone" name="phone" type="tel" inputMode="tel"
           autoComplete="tel" placeholder="(212) 555-0142" required maxLength={40}
           aria-describedby={message ? "sign-in-error" : undefined}
           value={phone} onChange={event => setPhone(event.target.value)} />
       </>}
       {message && <p className="field-error" id="sign-in-error" role="status">{message}</p>}
-      <button className="btn" type="submit" disabled={pending}>{enterCode ? "Continue" : "Send code"}</button>
+      <button className="btn" type="submit" disabled={pending}>{enterCode ? t(locale, "signInContinue") : t(locale, "signInSendCode")}</button>
     </form>
     {enterCode && <>
-      <p className="link-row">Didn’t get it?{" "}
+      <p className="link-row">{t(locale, "signInDidntGetIt")}{" "}
         <button type="button" className="resend" disabled={pending || seconds > 0} onClick={send}>
-          {seconds > 0 ? `Resend in ${seconds}s` : "Resend code"}
+          {seconds > 0 ? t(locale, "signInResendIn", { seconds }) : t(locale, "signInResend")}
         </button>
       </p>
       <p className="link-row">
         <button type="button" className="resend" disabled={pending} onClick={() => {
           listener.current?.abort();
           setEnterCode(false); setCode(""); setMessage(""); setSeconds(0);
-        }}>Use a different number</button>
+        }}>{t(locale, "signInDifferentNumber")}</button>
       </p>
     </>}
   </>;

@@ -1,9 +1,33 @@
 import { expect, test } from "vitest";
 import { batchErrors } from "../i18n/batch-errors";
+import { directoryErrors } from "../i18n/directory-errors";
 import { translateApiError } from "../i18n/api-errors";
 import { en } from "../i18n/en";
 import { es } from "../i18n/es";
 import { t } from "../i18n";
+import { formatEasternTime } from "../i18n/dates";
+
+test("every English string has a Spanish translation", () => {
+  const english: Readonly<Record<string, string>> = en;
+  for (const key of Object.keys(english)) {
+    expect(es[key as keyof typeof es], key).toEqual(expect.any(String));
+    expect(es[key as keyof typeof es].trim().length, key).toBeGreaterThan(0);
+  }
+  for (const [code, messages] of Object.entries({ ...batchErrors, ...directoryErrors })) {
+    expect(messages.es, code).toEqual(expect.any(String));
+    expect(messages.es.trim().length, code).toBeGreaterThan(0);
+    expect(messages.en.trim().length, code).toBeGreaterThan(0);
+  }
+});
+
+test("profile store copy speaks to the signed-in person", () => {
+  expect(t("en", "profileStoreValue")).toBe(
+    "You're not tied to a specific store. You switch boards to work SoHo or East Village.",
+  );
+  expect(t("es", "profileStoreValue")).toBe(
+    "No tienes una tienda asignada. Cambias de tablero para trabajar en SoHo o East Village.",
+  );
+});
 
 test("English and Spanish messages preserve the same substitution fields", () => {
   const fields = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
@@ -11,6 +35,15 @@ test("English and Spanish messages preserve the same substitution fields", () =>
   for (const [key, message] of Object.entries(es)) {
     expect(fields(message), key).toEqual(fields(english[key]));
   }
+});
+
+test("eastern timestamps use the translated zone label", () => {
+  const at = new Date("2026-12-02T00:13:00Z");
+  const clock = (language: string) => new Intl.DateTimeFormat(language, {
+    timeZone: "America/New_York", timeStyle: "short",
+  }).format(at);
+  expect(formatEasternTime("en", at)).toBe(`${clock("en-US")} ${t("en", "easternTime")}`);
+  expect(formatEasternTime("es", at)).toBe(`${clock("es-US")} ${t("es", "easternTime")}`);
 });
 
 test("substitutions preserve staff-entered text verbatim", () => {

@@ -2,17 +2,13 @@ import type { getBatch } from "../../transfer/board";
 import { stores, type StoreId } from "../../db/eligible-orders";
 import { t, type Locale, type MessageKey } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
-import { formatLocalDate } from "../../i18n/dates";
+import { formatEasternTime, formatLocalDate } from "../../i18n/dates";
 import { staffLabel } from "../../staff/label";
 import { OrderNumber } from "./order-number";
 
 type History = NonNullable<Awaited<ReturnType<typeof getBatch>>>["history"];
 export type HistoryEntry = History[number];
 
-const clocks = {
-  en: new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeStyle: "short" }),
-  es: new Intl.DateTimeFormat("es-US", { timeZone: "America/New_York", timeStyle: "short" }),
-};
 const handoffPhases = ["planned", "sent", "received", "processing", "ready_for_return", "return_sent", "returned"];
 const destinationPhases = new Set(["received", "processing", "ready_for_return", "return_sent"]);
 
@@ -53,7 +49,7 @@ export function latestEvent(locale: Locale, entry: HistoryEntry, origin: string,
     who,
     store,
     verb: verb(locale, entry),
-    time: `${clocks[locale].format(entry.handoff.at)} ET`,
+    time: formatEasternTime(locale, entry.handoff.at),
     line: `${who} ${verb(locale, entry)} ${t(locale, "atStore", { store })}`,
   };
 }
@@ -97,7 +93,7 @@ export function OrderHistory({ entries, locale, origin, destination, phase }: {
             <div className="by"><b>{staffLabel(entry.staffName)}</b> {verb(locale, entry)} {t(locale, "atStore", { store: place })}</div>
             {entry.reason && <div className="exc-note">{t(locale, "boardReason", { reason: entry.reason })}</div>}
           </div>
-          <time className="at" dateTime={entry.handoff.at.toISOString()}>{clocks[locale].format(entry.handoff.at)} ET</time>
+          <time className="at" dateTime={entry.handoff.at.toISOString()}>{formatEasternTime(locale, entry.handoff.at)}</time>
         </li>;
       })}
     </ol>
@@ -147,7 +143,7 @@ export function HistoryTimeline({ entries, currentPhases, locale, origin, destin
               <div className="handoff-orders">{group.map(entry => <span key={entry.handoff.id}><OrderNumber value={entry.handoff.orderNumber} />{entry.reason && !commonReason && <> · {t(locale, "boardReason", { reason: entry.reason })}</>}</span>)}</div>
             </details>
           </div>
-          <time className="at" dateTime={item.handoff.at.toISOString()}>{clocks[locale].format(item.handoff.at)} ET</time>
+          <time className="at" dateTime={item.handoff.at.toISOString()}>{formatEasternTime(locale, item.handoff.at)}</time>
         </li>;
       })}
       {pending.map(phase => <li key={phase} className="todo"><span className="d" aria-hidden="true" /><div><div className="ph">{phaseLabel(locale, phase)}</div></div></li>)}

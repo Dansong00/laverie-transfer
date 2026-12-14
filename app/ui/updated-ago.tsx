@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { t, type Locale } from "../../i18n";
+import { useLayoutEffect, useState } from "react";
+import type { Locale } from "../../i18n";
+import { elapsedUpdatedSeconds, updatedAgoDelay, updatedAgoLabel } from "./relative-time";
 
 export function UpdatedAgo({ locale, updatedAt }: { locale: Locale; updatedAt: number }) {
   const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setSeconds(Math.max(0, Math.floor((Date.now() - updatedAt) / 1000)));
-    }, 1000);
-    return () => window.clearInterval(timer);
+  useLayoutEffect(() => {
+    let timer = 0;
+    const tick = () => {
+      const next = elapsedUpdatedSeconds(updatedAt, Date.now());
+      setSeconds(next);
+      timer = window.setTimeout(tick, updatedAgoDelay(next));
+    };
+    tick();
+    return () => window.clearTimeout(timer);
   }, [updatedAt]);
-  return <span className="updated">
-    {seconds < 5 ? t(locale, "boardUpdatedNow") : t(locale, "boardUpdatedAgo", { seconds })}
-  </span>;
+  return <span className="updated">{updatedAgoLabel(locale, seconds)}</span>;
 }
