@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { isLocale } from "../i18n";
+import { isLocale, type Locale } from "../i18n";
 import { getDb } from "../db/client";
 import { boardSections, operations, staffPreferences } from "../db/schema";
 import { BatchError } from "../transfer/commands";
@@ -46,10 +46,17 @@ export async function updateStaffPreferences(token: string | undefined, input: u
   });
 }
 
-export async function getStaffLocale(staffId: string, db: Pick<ReturnType<typeof getDb>, "select"> = getDb()) {
+export async function readStaffLocale(
+  staffId: string,
+  db: Pick<ReturnType<typeof getDb>, "select"> = getDb(),
+): Promise<Locale | null> {
   const [row] = await db.select({ locale: staffPreferences.locale })
     .from(staffPreferences).where(eq(staffPreferences.staffId, staffId));
-  return row?.locale ?? "en";
+  return row?.locale ?? null;
+}
+
+export async function getStaffLocale(staffId: string, db: Pick<ReturnType<typeof getDb>, "select"> = getDb()) {
+  return (await readStaffLocale(staffId, db)) ?? "en";
 }
 
 export async function updateStaffLocale(token: string | undefined, value: unknown) {
