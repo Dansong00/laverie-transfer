@@ -1,6 +1,6 @@
 import { t, type Locale, type MessageKey } from "./index";
 
-const phases: Readonly<Partial<Record<string, MessageKey>>> = {
+const phases = {
   planned: "phasePlanned",
   sent: "phaseSent",
   received: "phaseReceived",
@@ -9,9 +9,11 @@ const phases: Readonly<Partial<Record<string, MessageKey>>> = {
   return_sent: "phaseReturnSent",
   returned: "phaseReturned",
   did_not_travel: "didNotTravel",
-};
+} as const satisfies Record<string, MessageKey>;
+
+export const phaseIds = Object.keys(phases) as (keyof typeof phases)[];
 
 export function phaseLabel(locale: Locale, phase: string) {
-  const key = Object.hasOwn(phases, phase) ? phases[phase] : undefined;
+  const key = Object.hasOwn(phases, phase) ? phases[phase as keyof typeof phases] : undefined;
   return key ? t(locale, key) : phase;
 }
