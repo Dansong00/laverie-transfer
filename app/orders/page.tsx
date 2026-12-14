@@ -7,10 +7,19 @@ import { Planner } from "./planner";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { displayCustomerName } from "../../cents/customer-display";
 import { listEligibleOrders, stores } from "../../db/eligible-orders";
 import { formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { requestLocale, requestProfile } from "../../staff/request-profile";
+
+function NameLines({ name }: { name: ReturnType<typeof displayCustomerName> }) {
+  if (!name.primary && !name.secondary) return null;
+  return <span className="customer-name">
+    {name.primary && <span className="name-primary">{name.primary}</span>}
+    {name.secondary && <span className="name-secondary">{name.secondary}</span>}
+  </span>;
+}
 
 export default async function Orders(props: PageProps<"/orders">) {
   const locale = await requestLocale();
@@ -88,9 +97,11 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
                       <label className="order-row selectable">
                         <input aria-label={"#" + order.orderNumber} className="check" type="checkbox" name="add" value={order.orderNumber} />
                         <strong className="onum">#{order.orderNumber}</strong>
-                        <span className="customer-name">
-                          {[order.customerFirstName, order.customerLastInitial && order.customerLastInitial + "."].filter(Boolean).join(" ")}
-                        </span>
+                        <NameLines name={displayCustomerName({
+                          firstName: order.customerFirstName,
+                          lastName: order.customerLastName,
+                          lastInitial: order.customerLastInitial,
+                        })} />
                         {order.isPersonalDetergent && <span className="badge badge-hold">{t(locale, "personalDetergent")}</span>}
                         <small className="due">
                           {order.dueAt ? (

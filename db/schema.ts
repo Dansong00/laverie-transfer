@@ -70,6 +70,7 @@ export const centsOrders = pgTable(
     isPersonalDetergent: boolean("is_personal_detergent"),
     customerFirstName: text("customer_first_name"),
     customerLastInitial: text("customer_last_initial"),
+    customerLastName: text("customer_last_name"),
     source: text("source").notNull(),
     sourceUpdatedAt: timestamp("source_updated_at", tz),
     lastEventId: bigint("last_event_id", { mode: "number" }).references(

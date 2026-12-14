@@ -32,20 +32,27 @@ test("stores the projected order and fingerprints only its redacted fields", asy
   const changed = {
     ...fixture, event: undefined, action: fixture.event,
     order: Object.fromEntries(Object.entries(fixture.order).reverse()),
-    customer: { ...fixture.customer, email: "other@example.test", lastName: "Tester" },
+    customer: { ...fixture.customer, email: "other@example.test", phoneNumber: "+12125550999" },
     services: [{ ...fixture.services[0], extra: { phone: "123456" } }],
   };
   expect((await POST(request(changed))).status).toBe(200);
   const [first, second] = await rows();
   expect(first.body).toEqual({
     event: fixture.event, order: fixture.order, services: fixture.services,
-    customer: {firstName: "Maya", lastInitial: "T"},
+    customer: {firstName: "Maya", lastName: "Testwell"},
   });
   expect(first.store_hint).toBe("101");
   expect(first.needs_review).toBe(false);
   expect(first.fingerprint).toMatch(/^[a-f0-9]{64}$/);
   expect(second.fingerprint).toBe(first.fingerprint);
   expect(second.body).toEqual(first.body);
+  expect(JSON.stringify(first.body)).not.toMatch(/phone|email|@/i);
+
+  const renamed = { ...fixture, customer: { ...fixture.customer, lastName: "Otherwell" } };
+  expect((await POST(request(renamed))).status).toBe(200);
+  const third = (await rows()).at(-1);
+  expect(third.body.customer).toEqual({ firstName: "Maya", lastName: "Otherwell" });
+  expect(third.fingerprint).not.toBe(first.fingerprint);
 });
 
 test("acknowledges an unknown store and flags its redacted event for review", async () => {
@@ -89,8 +96,52 @@ test("three concurrent deliveries record three receipts, two duplicates and one 
   expect([second.duplicate_of, third.duplicate_of]).toEqual([original.id, original.id]);
   expect(await snapshots()).toMatchObject([{
     store_id: "soho", order_number: "00314", cents_order_id: "5500314", status: "SUBMITTED",
-    source: "webhook", last_event_id: original.id, customer_first_name: "Maya", customer_last_initial: "T",
+    source: "webhook", last_event_id: original.id, customer_first_name: "Maya",
+    customer_last_name: "Testwell", customer_last_initial: "T",
     due_at: new Date(fixture.order.dueDate), source_updated_at: new Date(fixture.order.updatedAt),
+  }]);
+});
+
+test("a newer status-only event keeps the stored customer name", async () => {
+  await deliver({});
+  const response = await POST(request({
+    event: "order_updated",
+    order: { ...fixture.order, status: "IN_PROGRESS", updatedAt: "2026-11-17T00:00:00.000002Z" },
+  }));
+  expect(response.status).toBe(200);
+  expect(await snapshots()).toMatchObject([{
+    status: "IN_PROGRESS",
+    customer_first_name: "Maya",
+    customer_last_name: "Testwell",
+    customer_last_initial: "T",
+  }]);
+  expect((await POST(request({
+    ...fixture,
+    event: "order_updated",
+    order: { ...fixture.order, status: "READY_FOR_PICKUP", updatedAt: "2026-11-17T00:00:00.000003Z" },
+    customer: { firstName: "  Maya  " },
+  }))).status).toBe(200);
+  expect(await snapshots()).toMatchObject([{
+    status: "READY_FOR_PICKUP",
+    customer_first_name: "Maya",
+    customer_last_name: "Testwell",
+    customer_last_initial: "T",
+  }]);
+});
+
+test.each([null, ""])("an explicit %s last name does not clear a stored name", async lastName => {
+  await deliver({});
+  const response = await POST(request({
+    event: "order_updated",
+    order: { ...fixture.order, status: "IN_PROGRESS", updatedAt: "2026-11-17T00:00:00.000004Z" },
+    customer: { firstName: "Maya", lastName },
+  }));
+  expect(response.status).toBe(200);
+  expect(await snapshots()).toMatchObject([{
+    status: "IN_PROGRESS",
+    customer_first_name: "Maya",
+    customer_last_name: "Testwell",
+    customer_last_initial: "T",
   }]);
 });
 
@@ -132,7 +183,8 @@ test("unknown statuses retain redacted receipts without creating or updating sna
   expect(receipts).toHaveLength(2);
   for (const row of receipts) {
     expect(row).toMatchObject({ needs_review: true, review_reason: "unknown_status" });
-    expect(row.body.customer).toEqual({ firstName: "Maya", lastInitial: "T" });
+    expect(row.body.customer).toEqual({ firstName: "Maya", lastName: "Testwell" });
+    expect(JSON.stringify(row.body)).not.toMatch(/phone|email|@/i);
   }
 });
 

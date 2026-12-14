@@ -604,7 +604,13 @@ a.btn.btn-outline.btn-danger, .btn.btn-outline.btn-danger {
 .order-row { grid-template-columns: auto minmax(0, 1fr) 52px max-content; gap: 8px 8px; }
 .order-row.selectable { grid-template-columns: 18px auto minmax(0, 1fr) 52px max-content; }
 .order-row:has(.actions) { grid-template-columns: auto minmax(0, 1fr) 52px max-content; }
-.order-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 5.75rem; }
+.order-row .onum { font-size: 22px; font-weight: 800; line-height: 1.1; }
+.order-row .name { min-width: 5.75rem; overflow-wrap: normal; }
+.order-row .name-primary, .customer-name .name-primary { display: block; font-weight: 700; line-height: 1.15; }
+.order-row .name-secondary, .customer-name .name-secondary {
+  display: block; font-size: 14px; font-weight: 500; line-height: 1.2; color: hsl(var(--muted-foreground));
+}
+.customer-name { display: block; min-width: 0; }
 
 /* —— Round 2: menu, section filter, back button, compact counts —— */
 

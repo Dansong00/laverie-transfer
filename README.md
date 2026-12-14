@@ -124,7 +124,7 @@ pnpm cents:backfill --dry-run /path/to/orders.csv
 pnpm cents:backfill /path/to/orders.csv
 ```
 
-The optional `Due Date` accepts ISO dates, US month/day/year dates, and timestamps. Both writers store date-only values at midnight UTC. Unzoned times use America/New_York. Optional first and last name columns contribute only a first name and last initial. The importer discards other customer fields and leaves the personal-detergent flag unset pending confirmation of the modifier name.
+The optional `Due Date` accepts ISO dates, US month/day/year dates, and timestamps. Both writers store date-only values at midnight UTC. Unzoned times use America/New_York. Optional first and last name columns store the first name and the full last name. The importer still discards phone, email, address, and every other customer field, and leaves the personal-detergent flag unset pending confirmation of the modifier name. Orders imported before the full last name was stored keep their last initial and display that older form.
 
 At go-live, enable and verify the webhook, then generate a fresh export, dry-run it, and import it promptly. Verify real headers, statuses, order codes and date semantics using the [first-import runbook](docs/cents-orders-go-live.md).
 

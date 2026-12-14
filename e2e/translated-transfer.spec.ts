@@ -10,6 +10,7 @@ test("Spanish staff screens preserve store, customer, ticket and handoff details
   const pool = createPool(process.env.DATABASE_URL);
   const staff: string[] = [];
   const ticket = "SO-" + randomUUID();
+  const full = ticket + "-FULL";
   const due = new Date("2026-12-02T03:30:00Z"); // Still December 1 in New York.
   const dateFormat = new Intl.DateTimeFormat("es-US", {
     timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short",
@@ -20,6 +21,9 @@ test("Spanish staff screens preserve store, customer, ticket and handoff details
     await pool.query(`insert into cents_orders
       (store_id, order_number, status, source, customer_first_name, customer_last_initial, due_at, created_at, updated_at)
       values ('soho',$1,'SUBMITTED','webhook','June','S',$2,now(),now())`, [ticket, due]);
+    await pool.query(`insert into cents_orders
+      (store_id, order_number, status, source, customer_first_name, customer_last_name, customer_last_initial, created_at, updated_at)
+      values ('soho',$1,'SUBMITTED','webhook','Maya','Whitfield','W',now(),now())`, [full]);
     await page.goto("/");
     await page.getByLabel(t("en", "language")).selectOption("es");
     await page.getByRole("button", { name: t("en", "saveLanguage") }).click();
@@ -48,7 +52,16 @@ test("Spanish staff screens preserve store, customer, ticket and handoff details
       await expect(page.getByRole("link", { name: store, exact: true })).toBeVisible();
     }
     const order = page.getByRole("listitem").filter({ has: page.getByText("#" + ticket, { exact: true }) });
-    await expect(order.getByText("June S.", { exact: true })).toBeVisible();
+    await expect(order.locator(".name-primary")).toHaveText("June S.");
+    await expect(order.locator(".name-secondary")).toHaveCount(0);
+    const named = page.getByRole("listitem").filter({ has: page.getByText("#" + full, { exact: true }) });
+    await expect(named.locator(".name-primary")).toHaveText("Whitfield");
+    await expect(named.locator(".name-secondary")).toHaveText("Maya");
+    const numberSize = await named.locator(".onum").evaluate(node => Number.parseFloat(getComputedStyle(node).fontSize));
+    const nameSize = await named.locator(".name-primary").evaluate(node => Number.parseFloat(getComputedStyle(node).fontSize));
+    const numberFamily = await named.locator(".onum").evaluate(node => getComputedStyle(node).fontFamily);
+    expect(numberSize).toBeGreaterThan(nameSize);
+    expect(numberFamily.toLowerCase()).toContain("anton");
     await expect(order.locator("time")).toContainText(dateFormat.format(due));
     await order.getByRole("checkbox").check();
     // Cents can change eligibility after the order list has rendered.
@@ -69,6 +82,7 @@ test("Spanish staff screens preserve store, customer, ticket and handoff details
     await page.getByRole("button", { name: t("es", "done") }).click();
     await page.getByRole("region", { name: t("es", "boardArriving") }).getByRole("link", { name: batch }).click();
     await expect(page.getByRole("heading", { name: t("es", "handoffHistory"), exact: true })).toBeVisible();
+    await page.locator("details.acc > summary").click();
     await page.locator(".handoff-step summary").first().click();
     const date = page.locator(".handoff-step[open] .handoff-date").first();
     const at = await date.getAttribute("datetime");
@@ -82,6 +96,6 @@ test("Spanish staff screens preserve store, customer, ticket and handoff details
     await expect(page.getByRole("heading", { name: t("es", "ordersRemoved"), exact: true })).toBeVisible();
     await expect(page.getByText(reason, { exact: false }).first()).toBeVisible();
   } finally {
-    await cleanTransfers(pool, staff, [ticket]);
+    await cleanTransfers(pool, staff, [ticket, full]);
   }
 });

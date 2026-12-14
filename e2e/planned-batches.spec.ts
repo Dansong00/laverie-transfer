@@ -149,9 +149,8 @@ test("staff can recover a saved plan after a lost response, edit it and release 
     const receipt = page.getByRole("dialog", { name: en.boardReceive });
     await expect(receipt.locator("p")).toHaveText(t("en", "boardConfirmAction", { action: en.boardReceive, id: sentBatch }));
     await receipt.getByRole("button", { name: en.boardReceive }).click();
-    await expect(
-      page.getByText(`${en.phaseReceived} · ${t("en", "boardReadyCount", { count: 0, total: 0 })}`),
-    ).toBeVisible();
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReceived);
+    await expect(page.getByText(t("en", "boardReadyCount", { count: 0, total: 0 }))).toBeVisible();
     await page.getByRole("link", { name: en.boardCheckSent }).click();
     await page.route(
       "**/api/batches",
@@ -177,6 +176,7 @@ test("staff can recover a saved plan after a lost response, edit it and release 
     await page.getByRole("button", { name: en.boardBackToSent }).click({ timeout: 5000 });
     await page.getByLabel(en.boardCorrectionReason).fill("Receipt recorded for the wrong trip");
     await page.getByRole("button", { name: en.boardSaveCorrection }).click();
+    await page.locator("details.acc > summary").click();
     await expect(page.getByText("Receipt recorded for the wrong trip", { exact: false })).toBeVisible();
   } finally {
     await pool.query("delete from handoffs where staff_id=$1", [staff]);

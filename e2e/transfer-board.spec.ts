@@ -54,6 +54,7 @@ test("two staff see departures across phones, with independent section preferenc
     await expect(page.getByRole("link", { name: next, exact: true })).toBeVisible();
     await page.getByRole("link", { name: first, exact: true }).click();
     await expect(page.getByText("#" + tickets[0], { exact: true }).first()).toBeVisible();
+    await page.locator("details.acc > summary").click();
     await page.locator(".handoff-step").filter({ hasText: operationId }).locator("summary").click();
     await expect(page.getByText(t("en", "operationIdLabel", { id: operationId }))).toBeVisible();
     await expect(page.getByText(en.boardBackToPlanned)).toHaveCount(0);
@@ -85,9 +86,8 @@ test("two staff see departures across phones, with independent section preferenc
     await confirmAction(other, en.boardStartProcessing);
     await other.locator("button.order-row").filter({ hasText: tickets[1] }).click();
     await confirmAction(other, en.boardMarkReady);
-    await expect(
-      other.getByText(`${en.phaseReceived} · ${t("en", "boardReadyCount", { count: 1, total: 4 })}`),
-    ).toBeVisible();
+    await expect(other.locator(".bd-head .badge")).toHaveText(en.phaseReceived);
+    await expect(other.getByText(t("en", "boardReadyCount", { count: 1, total: 4 }))).toBeVisible();
     await other.getByRole("link", { name: t("en", "boardBackToStore", { store: "East Village" }) }).click();
     const received = other.getByRole("region", { name: en.phaseReceived, exact: true });
     await expect(
@@ -95,9 +95,8 @@ test("two staff see departures across phones, with independent section preferenc
     ).toBeVisible();
     await received.getByRole("link", { name: next, exact: true }).click();
     await confirmAction(other, t("en", "boardStartProcessingMany", { count: 3 }));
-    await expect(
-      other.getByText(`${en.phaseProcessing} · ${t("en", "boardReadyCount", { count: 1, total: 4 })}`),
-    ).toBeVisible();
+    await expect(other.locator(".bd-head .badge")).toHaveText(en.phaseProcessing);
+    await expect(other.getByText(t("en", "boardReadyCount", { count: 1, total: 4 }))).toBeVisible();
     await other.route(
       "**/api/batches",
       async (route) => {
@@ -108,18 +107,19 @@ test("two staff see departures across phones, with independent section preferenc
     );
     await confirmAction(other, t("en", "boardMarkRemainingReady", { count: 3 }));
     await expect(other.getByText(en.alreadySaved, { exact: true })).toBeVisible();
-    await expect(
-      other.getByText(`${en.phaseReady} · ${t("en", "boardReadyCount", { count: 4, total: 4 })}`),
-    ).toBeVisible();
+    await expect(other.locator(".bd-head .badge")).toHaveText(en.phaseReady);
+    await expect(other.getByText(t("en", "boardReadyCount", { count: 4, total: 4 }))).toBeVisible();
     const ticket = tickets[1];
     await other.locator("button.order-row").filter({ hasText: ticket }).click();
-    await other.getByRole("button", { name: en.boardBackToProcessing }).click();
-    await expect(other.getByRole("button", { name: en.boardSaveCorrection })).toBeDisabled();
-    await other.getByLabel(en.boardCorrectionReason).fill("Ticket still needs drying");
-    await other.getByRole("button", { name: en.boardSaveCorrection }).click();
-    await expect(
-      other.getByText(`${en.phaseProcessing} · ${t("en", "boardReadyCount", { count: 3, total: 4 })}`),
-    ).toBeVisible();
+    await other.getByRole("button", { name: en.moreOrderActions }).click();
+    await other.getByRole("menuitem", { name: en.boardBackToProcessing }).click();
+    await expect(other.getByRole("button", { name: en.moveBack })).toBeDisabled();
+    await other.getByRole("button", { name: en.reasonOther }).click();
+    await other.getByLabel(en.moveBackNoteRequired).fill("Ticket still needs drying");
+    await other.getByRole("button", { name: en.moveBack }).click();
+    await expect(other.locator(".bd-head .badge")).toHaveText(en.phaseProcessing);
+    await expect(other.getByText(t("en", "boardReadyCount", { count: 3, total: 4 }))).toBeVisible();
+    await other.locator("details.acc > summary").click();
     await expect(
       other.getByText(t("en", "boardReason", { reason: "Ticket still needs drying" })),
     ).toBeVisible();
@@ -129,9 +129,9 @@ test("two staff see departures across phones, with independent section preferenc
     await page.getByText(en.boardBackToPlanned).click();
     await page.getByLabel(en.boardCorrectionReason).fill("Driver has not left yet");
     await page.getByRole("button", { name: en.boardSaveCorrection }).click();
-    await expect(
-      page.getByText(`${en.phasePlanned} · ${t("en", "boardReadyCount", { count: 0, total: 1 })}`),
-    ).toBeVisible();
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.phasePlanned);
+    await expect(page.getByText(t("en", "boardReadyCount", { count: 0, total: 1 }))).toBeVisible();
+    await page.locator("details.acc > summary").click();
     await expect(page.getByText(t("en", "boardReason", { reason: "Driver has not left yet" }))).toBeVisible();
   } finally {
     await second.close();
@@ -178,16 +178,14 @@ for (const [origin, destination] of [
       const detail = "/board?batch=" + batch.batchId + "&store=";
       await page.goto(detail + destination);
       await confirmAction(page, en.boardSendReturn);
-      await expect(
-        page.getByText(`${en.boardReturning} · ${t("en", "boardReturningCount", { total: 2 })}`),
-      ).toBeVisible();
+      await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReturnSent);
+      await expect(page.getByText(t("en", "boardReturningCount", { total: 2 }))).toBeVisible();
       await expect(page.getByRole("button", { name: en.boardAcknowledgeReturn })).toHaveCount(0);
       await pool.query("update cents_orders set status='COMPLETED' where order_number=$1", [tickets[0]]);
       await page.goto(detail + origin);
       await confirmAction(page, en.boardAcknowledgeReturn);
-      await expect(
-        page.getByText(`${en.boardRecentlyReturned} · ${t("en", "boardReturnedCount", { count: 2, total: 2 })}`),
-      ).toBeVisible();
+      await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReturned);
+      await expect(page.getByText(t("en", "boardReturnedCount", { count: 2, total: 2 }))).toBeVisible();
       for (const store of ["soho", "east_village"]) {
         await page.goto("/board?store=" + store);
         const returned = page

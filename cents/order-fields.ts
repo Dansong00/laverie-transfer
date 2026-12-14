@@ -29,10 +29,27 @@ export function orderCode(value: unknown) {
   return value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "") || null;
 }
 
-export function customerName(first: unknown, last: unknown) {
+export type CustomerNameParts = {
+  firstName?: string;
+  lastName?: string;
+  lastInitial?: string;
+};
+
+// Both writers share this so a webhook and a backfill store the same name.
+// lastName is the trimmed full last name. A blank last name stores nothing,
+// because a one-letter stand-in would look like a real surname.
+function presentName(value: unknown) {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed || undefined;
+}
+
+export function customerName(first: unknown, last: unknown): CustomerNameParts {
+  const firstName = presentName(first);
+  const lastName = presentName(last);
   return {
-    firstName: typeof first === "string" ? first : undefined,
-    lastInitial: typeof last === "string" ? Array.from(last.trim())[0] : undefined,
+    firstName,
+    lastName,
+    lastInitial: lastName ? Array.from(lastName)[0] : undefined,
   };
 }
 

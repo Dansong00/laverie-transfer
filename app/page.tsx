@@ -3,6 +3,7 @@ import { BackButton } from "./ui/back-button";
 import Image from "next/image";
 import { t } from "../i18n";
 import { Suspense } from "react";
+import { staffLabel } from "../staff/label";
 import { requestLocale, requestProfile } from "../staff/request-profile";
 import { saveLanguage, signOut } from "./sign-in-actions";
 import { SignIn } from "./sign-in";
@@ -29,7 +30,7 @@ async function StaffAccess() {
       <p className="flow-sub">{t(locale, "profileNote")}</p>
       <div className="card profile-card">
         <dl>
-          <dt>{t(locale, "name")}</dt><dd>{actor.name}</dd>
+          <dt>{t(locale, "name")}</dt><dd>{staffLabel(actor.name)}</dd>
           <dt>{t(locale, "role")}</dt><dd>{t(locale, actor.role === "admin" ? "admin" : "staff")}</dd>
           {actor.phone && <><dt>{t(locale, "phone")}</dt><dd>{actor.phone}</dd></>}
           <dt>{t(locale, "profileStore")}</dt><dd>{t(locale, "profileStoreValue")}</dd>

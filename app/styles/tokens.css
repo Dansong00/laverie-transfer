@@ -29,10 +29,13 @@
 :root {
   /* Brand color primitives */
   --white-hsl: 60 9.09% 97.84%;          /* #FAFAF9 */
-  --black-hsl: 0 0% 12.16%;              /* #1F1F1F */
-  --accent-hsl: 21.37 87.95% 48.82%;     /* #EA5D0F */
-  --light-accent-hsl: 0 0% 90.98%;       /* #E8E8E8 */
-  --dark-accent-hsl: 0 0% 40%;           /* #666666 */
+  --black-hsl: 0 0% 9%;                  /* #171717 */
+  --accent-hsl: 21.37 87.95% 48.82%;     /* #EA5D0F brand orange: bars, dots, wordmark */
+  --brand: var(--accent-hsl);
+  --primary-ink: 17 88% 40.4%;           /* #C2410C text, buttons, links, titles */
+  --light-accent-hsl: 0 0% 82%;          /* #D1D1D1 row dividers */
+  --dark-accent-hsl: 0 0% 29%;           /* #4A4A4A */
+  --input-border: 0 0% 46%;              /* #757575 */
   --logo-orange: #ED6032;                /* wordmark pixel color; theme accent is #EA5D0F */
 
   /* shadcn/ui semantic tokens */
@@ -42,7 +45,7 @@
   --card-foreground: var(--black-hsl);
   --popover: 0 0% 100%;
   --popover-foreground: var(--black-hsl);
-  --primary: var(--accent-hsl);
+  --primary: var(--primary-ink);
   --primary-foreground: 0 0% 100%;
   --secondary: var(--light-accent-hsl);
   --secondary-foreground: var(--black-hsl);
@@ -54,7 +57,12 @@
   --destructive-foreground: 0 0% 100%;
   --border: var(--light-accent-hsl);
   --input: var(--light-accent-hsl);
-  --ring: var(--accent-hsl);
+  --ring: var(--black-hsl);
+  --divider: var(--light-accent-hsl);
+  --w-body: 500;
+  --w-label: 700;
+  --w-strong: 800;
+  --tap: 48px;
 
   /* Theme file on the site sets 6.4px "rounded" buttons;
      visible CTAs (Call now, Learn more, Sign up) are pills. */
@@ -98,7 +106,7 @@ body {
   color: hsl(var(--foreground));
   font-family: var(--font-sans);
   font-size: 16px;
-  font-weight: 400;
+  font-weight: var(--w-body);
   line-height: 1.5;
   letter-spacing: 0;
   -webkit-font-smoothing: antialiased;
@@ -106,4 +114,13 @@ body {
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: hsl(var(--primary)); text-decoration: none; }
+:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.btn:focus-visible, a.btn:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #fff;
+}
 [hidden] { display: none !important; }

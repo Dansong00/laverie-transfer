@@ -67,16 +67,14 @@ test("four SoHo orders complete a round trip with a Cents completion and a hando
     await eastVillage.goto("/board?store=east_village");
     const arrivals = eastVillage.getByRole("region", { name: en.boardArriving });
     await arrivals.getByRole("link", { name: batch, exact: true }).click();
-    await confirmAction(eastVillage, en.boardReceive);
+    await confirmAction(eastVillage, en.boardMarkBatchReceived);
     await confirmAction(eastVillage, t("en", "boardStartProcessingMany", { count: 4 }));
     await confirmAction(eastVillage, t("en", "boardMarkRemainingReady", { count: 4 }));
-    await expect(
-      eastVillage.getByText(`${en.phaseReady} · ${t("en", "boardReadyCount", { count: 4, total: 4 })}`),
-    ).toBeVisible();
+    await expect(eastVillage.locator(".bd-head .badge")).toHaveText(en.phaseReady);
+    await expect(eastVillage.getByText(t("en", "boardReadyCount", { count: 4, total: 4 }))).toBeVisible();
     await confirmAction(eastVillage, en.boardSendReturn);
-    await expect(
-      eastVillage.getByText(`${en.boardReturning} · ${t("en", "boardReturningCount", { total: 4 })}`),
-    ).toBeVisible();
+    await expect(eastVillage.locator(".bd-head .badge")).toHaveText(en.phaseReturnSent);
+    await expect(eastVillage.getByText(t("en", "boardReturningCount", { total: 4 }))).toBeVisible();
     await expectCentsState("SUBMITTED", "order_created");
 
     await deliver("order_completed");
@@ -85,12 +83,12 @@ test("four SoHo orders complete a round trip with a Cents completion and a hando
     const returns = soho.getByRole("region", { name: en.boardReturning });
     await returns.getByRole("link", { name: batch, exact: true }).click();
     await confirmAction(soho, en.boardAcknowledgeReturn);
-    await expect(
-      soho.getByText(`${en.boardRecentlyReturned} · ${t("en", "boardReturnedCount", { count: 4, total: 4 })}`),
-    ).toBeVisible();
+    await expect(soho.locator(".bd-head .badge")).toHaveText(en.phaseReturned);
+    await expect(soho.getByText(t("en", "boardReturnedCount", { count: 4, total: 4 }))).toBeVisible();
 
     await soho.reload();
     await expect(soho.getByRole("heading", { name: en.handoffHistory })).toBeVisible();
+    await soho.locator("details.acc > summary").click();
     for (const ticket of tickets) {
       await soho.locator("button.order-row").filter({ hasText: ticket }).click();
       const sheet = soho.getByRole("dialog");

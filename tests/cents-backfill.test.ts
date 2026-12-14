@@ -53,10 +53,10 @@ test("imports quoted CSV, preserves store-scoped order codes, and is idempotent"
   expect(initial).toMatchObject([
     { order_number: "00314", store_id: "east_village", status: "COMPLETED", eligible: false },
     { order_number: "00314", store_id: "soho", status: "IN_PROGRESS", source: "backfill",
-      source_updated_at: null, last_event_id: null, customer_first_name: "Maya",
+      source_updated_at: null, last_event_id: null,       customer_first_name: "Maya", customer_last_name: "Testwell",
       customer_last_initial: "T", due_at: new Date("2026-11-18T00:00:00Z"), is_personal_detergent: null },
   ]);
-  expect(JSON.stringify(initial)).not.toContain("Testwell");
+  expect(JSON.stringify(initial)).toContain("Testwell");
   expect(JSON.stringify(initial)).not.toContain("maya@example.test");
   await importReport(csv);
   expect(await snapshots()).toEqual(initial);

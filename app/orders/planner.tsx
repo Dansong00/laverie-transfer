@@ -101,11 +101,14 @@ export function Planner({ locale, staffId, origin, storeName, plan, members, chi
                 ) : <p className="empty-group">{t(locale, "emptyPlan")}</p>}
               </section>
             )}
-            <p className="orders-summary" aria-live="polite">
+            {plan && <p className="orders-summary" aria-live="polite">
               {t(locale, count === 0 ? "ordersSelectedNone" : count === 1 ? "ordersSelectedOne" : "ordersSelectedMany", { store: storeName, count })}
-            </p>
+            </p>}
             {children}
-            <div className="btn-row">
+            <div className={plan ? "btn-row" : "dock-pin"}>
+              {!plan && <p className="orders-summary dock-sum" aria-live="polite">
+                {t(locale, count === 0 ? "ordersSelectedNone" : count === 1 ? "ordersSelectedOne" : "ordersSelectedMany", { store: storeName, count })}
+              </p>}
               {plan && <button className="btn" type="button" disabled={!members.length} onClick={send}>{t(locale, "ordersMarkSent")}</button>}
               <button className={plan ? "btn btn-outline" : "btn"} type="submit">{t(locale, plan ? "ordersSaveChanges" : "ordersCreatePlan")}</button>
               {plan && <button type="button" className="btn btn-outline btn-danger" onClick={() => setConfirmation({
