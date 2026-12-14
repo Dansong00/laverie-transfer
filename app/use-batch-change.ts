@@ -15,6 +15,18 @@ function canCheck(command: BatchChange) {
   );
 }
 
+export type PlannedMemberResult = {
+  orderNumber: string;
+  dueAt: string | null;
+  customerFirstName: string | null;
+  customerLastName: string | null;
+  customerLastInitial: string | null;
+  isPersonalDetergent: boolean | null;
+};
+export type BatchSubmitResult =
+  | { ok: true; version: number; batchId: string; replayed: boolean; sent: boolean; cancelled: boolean; members?: PlannedMemberResult[] }
+  | { ok: false; pending?: boolean; code?: string; version?: number };
+
 export function useBatchChange(staffId: string, origin: StoreId, locale: Locale) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -23,8 +35,8 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
   const prefix = `planned-batch:${staffId}:${origin}:`;
 
   const submit = useCallback(
-    async (change?: BatchChange, checkOnly = false) => {
-      if (pending.current) return;
+    async (change?: BatchChange, checkOnly = false, stay = false): Promise<BatchSubmitResult> => {
+      if (pending.current) return { ok: false, pending: true };
       pending.current = true;
       let navigating = false;
       try {
@@ -32,7 +44,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
         if (change && outstanding) {
           setUncertain(true);
           setMessage(t(locale, "checkBeforeAnother"));
-          return;
+          return { ok: false };
         }
         const key = outstanding ?? prefix + crypto.randomUUID();
         const body = change
@@ -41,7 +53,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
         if (!body) {
           setUncertain(false);
           setMessage("");
-          return;
+          return { ok: false };
         }
         const command = JSON.parse(body);
         const autoCheck = canCheck(command);
@@ -70,21 +82,39 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
         if (response.status === 202) {
           setUncertain(true);
           setMessage(t(locale, "retryToFinish"));
-          return;
+          return { ok: false };
         }
         if (response.status === 401) {
           // A status check can follow a committed write even when the initial response was lost.
           if (change && !checkOnly) localStorage.removeItem(key);
           navigating = true;
           window.location.replace("/");
-          return;
+          return { ok: false };
         }
         const result = await response.json();
         localStorage.removeItem(key);
         setUncertain(false);
-        if (!response.ok) {
+        if (!response.ok || !result.result || typeof result.result.version !== "number") {
           setMessage(translateApiError(locale, result));
-          return;
+          const reported = Number(result.values?.version);
+          return {
+            ok: false,
+            code: typeof result.error === "string" ? result.error : undefined,
+            ...(Number.isInteger(reported) && { version: reported }),
+          };
+        }
+        const saved = {
+          ok: true,
+          version: result.result.version,
+          batchId: result.result.batchId,
+          replayed: Boolean(result.replayed),
+          sent: Boolean(result.result.sent),
+          cancelled: Boolean(result.result.cancelled),
+          ...(Array.isArray(result.result.members) && { members: result.result.members }),
+        };
+        if (stay && !saved.sent && !saved.cancelled && !result.result.board && !result.result.contents) {
+          setMessage("");
+          return saved;
         }
         const params = new URLSearchParams({ store: origin });
         if (result.result.contents) params.set("contents", result.result.batchId);
@@ -98,9 +128,11 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
         }
         navigating = true;
         window.location.replace((result.result.board ? "/board?" : "/orders?") + params);
+        return saved;
       } catch {
         setUncertain(true);
         setMessage(t(locale, "retryToCheck"));
+        return { ok: false };
       } finally {
         if (!navigating) {
           pending.current = false;

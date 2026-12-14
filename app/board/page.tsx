@@ -6,7 +6,7 @@ import { AppHeader } from "../ui/app-header";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { formatLocalDate } from "../../i18n/dates";
+import { dueLabel, formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import { displayCustomerName } from "../../cents/customer-display";
@@ -148,7 +148,7 @@ async function BatchDetail({ id, store, admin, locale }: {
   const firstReady = orders.find(({ membership }) => membership.phase === "ready_for_return")?.order.orderNumber;
   return <>
     <div className="store-band" />
-    <div className={`e2e-body${dock || hint ? " has-dock" : ""}`}>
+    <div className={`e2e-body${dock || hint ? " has-dock" : ""}${section === "planned" ? " plan-screen" : ""}`}>
       <div className="back-row"><BackButton href={"/board?store=" + store}
         label={t(locale, "batchStoreBoard", { store: stores[store] })}
         ariaLabel={t(locale, "boardBackToStore", { store: stores[store] })} /></div>
@@ -159,13 +159,13 @@ async function BatchDetail({ id, store, admin, locale }: {
       </div>
       <p className="meta-line">
         <span className="route">{stores[origin]} <span className="arrow">→</span> {destinationName}</span>
-        <span>{t(locale, detail.total === 1 ? "boardOneOrder" : "boardManyOrders", { count: detail.total })}</span>
+        {section === "planned" ? <span><b>{detail.total}</b> {t(locale, detail.total === 1 ? "orderWord" : "ordersWord")}</span> : <span>{t(locale, detail.total === 1 ? "boardOneOrder" : "boardManyOrders", { count: detail.total })}</span>}
       </p>
       {section && section !== "planned" && <p className="lock-line">
         <span className="lock-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>{t(locale, "batchLocked")}</span>
         <span className="lock-why">{t(locale, "batchLockedShort")}</span>
       </p>}
-      {showCount && <div className="prog" role="img" aria-label={progress}>
+      {showCount && section !== "planned" && <div className="prog" role="img" aria-label={progress}>
         <div className="prog-top"><span>{progress}</span></div>
         {detail.total > 0 && <div className="prog-bar" aria-hidden="true">
           {Array.from({ length: detail.total }, (_, index) => <i key={index} className={index < detail.ready ? "on" : undefined} />)}
@@ -187,9 +187,10 @@ async function BatchDetail({ id, store, admin, locale }: {
             name={displayCustomerName({ firstName: customerFirstName, lastName: customerLastName, lastInitial: customerLastInitial })}
             origin={stores[origin]} destination={destinationName} batch={id} phase={phase}
             detergent={order.isPersonalDetergent === true}
+            due={section === "planned" ? dueLabel(locale, order.dueAt) : undefined}
             showReturnHint={orderNumber === firstReady}
             ready={detail.ready} total={detail.total}
-            latest={event?.line} latestTime={event?.time}
+            latest={event ? { who: event.who, verb: event.verb, store: event.store } : undefined} latestTime={event?.time}
             advance={editable && (phase === "received" || phase === "processing") ? { ...command, action, orderKeys: [orderKey] } : undefined}
             back={editable && (phase === "processing" || phase === "ready_for_return") ? { ...correction, kind: "stepBackOrder", store, orderKey } : undefined}>
             <OrderHistory locale={locale} phase={phase} origin={origin} destination={detail.destination}

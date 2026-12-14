@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { createPool } from "../db/client";
 import { t } from "../i18n";
-import { cleanTransfers, confirmAction, signIn } from "./transfer-fixtures";
+import { cleanTransfers, confirmAction, sendPlannedBatch, signIn } from "./transfer-fixtures";
 
 for (const locale of ["en", "es"] as const) {
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
@@ -48,7 +48,7 @@ for (const locale of ["en", "es"] as const) {
         await expect(heading).toBeVisible();
         const batch = await heading.innerText();
         await capture("planned");
-        await confirmAction(page, t(locale, "ordersMarkSent"), t(locale, "ordersConfirmSendOne", { batch }));
+        await sendPlannedBatch(page, t(locale, "ordersMarkSent"));
         await expect(page.getByText(t(locale, "ordersSentStatus", { batch }))).toBeVisible();
         await page.goto("/board?store=east_village");
         const trip = page.getByRole("link", { name: batch, exact: true });

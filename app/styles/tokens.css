@@ -11,6 +11,15 @@
   font-style: normal;
   font-display: swap;
 }
+/* Anton ID is a modified Anton (slashed zero) under the OFL. It does not use the reserved name Anton. */
+@font-face {
+  font-family: "Anton ID";
+  src: url("/brand/anton-id-slash.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0030;
+}
 @font-face {
   font-family: "Montserrat";
   src: url("/brand/montserrat.ttf") format("truetype");
@@ -71,7 +80,7 @@
   --radius-pill: 999px;
 
   --font-sans: "Montserrat", "Helvetica Neue", system-ui, sans-serif;
-  --font-heading: "Anton", "Impact", sans-serif;
+  --font-heading: "Anton ID", "Anton", "Impact", sans-serif;
   --font-cta: "Epilogue", "Montserrat", sans-serif;
   --font-mono: "Montserrat", ui-monospace, monospace;
 

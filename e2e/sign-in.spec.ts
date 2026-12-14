@@ -26,7 +26,7 @@ test("staff can sign in from a text, refresh and sign out", async ({ page, conte
     const cookie = (await context.cookies()).find(c => c.name === "laverie_session");
     expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: "Lax" });
     await page.reload();
-    await expect(page.getByText("Taylor", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText("Taylor", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: en.directory })).toHaveCount(0);
     await expect(page.getByText(phone)).toHaveCount(0);
     expect((await page.request.get("/api/staff")).status()).toBe(403);

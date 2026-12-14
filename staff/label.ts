@@ -5,5 +5,5 @@ export function staffLabel(name: string) {
   const first = parts[0];
   if (parts.length === 1) return first;
   const initial = Array.from(parts[parts.length - 1])[0];
-  return initial ? `${first} ${initial}.` : first;
+  return initial ? `${first} ${initial}` : first;
 }

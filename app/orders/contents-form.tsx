@@ -6,6 +6,7 @@ import { formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import type { OrderConfirmation } from "./planner";
+import { removalReasonText } from "../../transfer/removal-note";
 import { staffLabel } from "../../staff/label";
 import { OrderNumber } from "../ui/order-number";
 import type { contentsHistory } from "../../transfer/contents";
@@ -143,7 +144,8 @@ export function ContentsForm({
                 {t(locale,
                   m.removalKind === "correctSentMembership" ? "didNotTravel" : "ordersRemovedBeforeDeparture",
                 )}
-                {" · "}{m.reason} · {m.removedBy ? staffLabel(m.removedBy) : ""} · <HistoryTime locale={locale} at={m.removedAt!} />
+                {removalReasonText(locale, m.reason) && <>{" · "}{removalReasonText(locale, m.reason)}</>}
+                {" · "}{m.removedBy ? staffLabel(m.removedBy) : ""} · <HistoryTime locale={locale} at={m.removedAt!} />
               </li>
             ))}
           </ul>

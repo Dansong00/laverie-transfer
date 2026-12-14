@@ -4,7 +4,7 @@ import { createPool } from "../db/client";
 import { batchErrors } from "../i18n/batch-errors";
 import { directoryErrors } from "../i18n/directory-errors";
 import { t } from "../i18n";
-import { cleanTransfers, confirmAction, signIn } from "./transfer-fixtures";
+import { cleanTransfers, confirmAction, sendPlannedBatch, signIn } from "./transfer-fixtures";
 
 test("Spanish staff screens preserve store, customer, ticket and handoff details", async ({ page, context }) => {
   const pool = createPool(process.env.DATABASE_URL);
@@ -52,7 +52,7 @@ test("Spanish staff screens preserve store, customer, ticket and handoff details
       await expect(page.getByRole("link", { name: store, exact: true })).toBeVisible();
     }
     const order = page.getByRole("listitem").filter({ has: page.getByText("#" + ticket, { exact: true }) });
-    await expect(order.locator(".name-primary")).toHaveText("June S.");
+    await expect(order.locator(".name-primary")).toHaveText("June\u00A0S");
     await expect(order.locator(".name-secondary")).toHaveCount(0);
     const named = page.getByRole("listitem").filter({ has: page.getByText("#" + full, { exact: true }) });
     await expect(named.locator(".name-primary")).toHaveText("Whitfield");
@@ -71,7 +71,7 @@ test("Spanish staff screens preserve store, customer, ticket and handoff details
     await pool.query("update cents_orders set status='SUBMITTED' where store_id='soho' and order_number=$1", [ticket]);
     await page.getByRole("button", { name: t("es", "ordersCreatePlan") }).click();
     const batch = await page.getByRole("heading", { name: /^SOHO-B/ }).innerText();
-    await confirmAction(page, t("es", "ordersMarkSent"), t("es", "ordersConfirmSendOne", { batch }));
+    await sendPlannedBatch(page, t("es", "ordersMarkSent"));
     await expect(page.getByText(t("es", "ordersSentStatus", { batch }))).toBeVisible();
 
     await page.goto("/board?store=east_village");

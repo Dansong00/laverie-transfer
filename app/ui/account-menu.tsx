@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { t, type Locale } from "../../i18n";
-import { signOut } from "../sign-in-actions";
+import { SignOutButton } from "./sign-out-button";
 
 export function AccountMenu({ locale, admin }: { locale: Locale; admin: boolean }) {
   const [open, setOpen] = useState(false);
@@ -37,7 +37,7 @@ export function AccountMenu({ locale, admin }: { locale: Locale; admin: boolean 
       }}>
       <Link href="/" onClick={() => setOpen(false)}>{t(locale, "profile")}</Link>
       {admin && <Link href="/staff" onClick={() => setOpen(false)}>{t(locale, "directory")}</Link>}
-      <form action={signOut}><button className="is-danger">{t(locale, "signOut")}</button></form>
+      <SignOutButton label={t(locale, "signOut")} buttonClassName="is-danger" />
     </nav>
   </>;
 }
