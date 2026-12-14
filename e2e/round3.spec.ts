@@ -35,6 +35,7 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     await page.getByRole("button", { name: en.ordersCreatePlan }).click();
     const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
     await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendMany", { batch, count: 2 }));
+    await expect(page.getByText(t("en", "ordersSentStatus", { batch }))).toBeVisible();
     await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
     await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
 
@@ -48,25 +49,47 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     expect(box!.y + box!.height).toBeLessThanOrEqual(844);
     expect(await receive.evaluate(node => Number.parseFloat(getComputedStyle(node).minHeight))).toBeGreaterThanOrEqual(56);
 
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const history = page.locator("details.acc");
-    await history.locator("> summary").click();
+    const summary = history.locator("> summary");
+    const summaryBox = await summary.boundingBox();
+    const dockTop = (await dock.boundingBox())!.y;
+    expect(summaryBox).toBeTruthy();
+    expect(summaryBox!.y + summaryBox!.height).toBeLessThanOrEqual(dockTop);
+    const secondary = page.locator(".secondary-actions").getByRole("link").last();
+    const secondaryBox = await secondary.boundingBox();
+    expect(secondaryBox).toBeTruthy();
+    expect(secondaryBox!.y + secondaryBox!.height).toBeLessThanOrEqual(dockTop);
+    const summaryText = (await summary.innerText()).replace(/\s+/g, " ");
+    expect(summaryText.toLowerCase()).toContain(en.handoffHistory.toLowerCase());
+    expect(summaryText).toMatch(/Step \d+ of 7/);
+    expect(summaryText.toLowerCase()).not.toContain("sent the batch");
+    await summary.click();
     await expect(history).toHaveJSProperty("open", true);
-    const openHeader = await history.locator("> summary").evaluate(node => {
-      const slim = node.querySelector(".acc-slim");
-      const full = node.querySelector(".acc-full");
-      if (!slim || !full) return "";
-      if (getComputedStyle(slim).display === "none" || getComputedStyle(full).display !== "none") return "";
-      return (slim.textContent ?? "").replace(/\s+/g, " ").trim();
-    });
-    expect(openHeader).toMatch(/^Step \d+ of 7$/);
     await contrast(page);
 
     await confirmAction(page, en.boardMarkBatchReceived);
-    await page.locator("button.order-row").filter({ hasText: first }).click();
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReceived);
+    const row = page.locator("button.order-row").filter({ hasText: first });
+    await expect(row).toHaveAccessibleName(new RegExp("#" + first));
+    await expect(row).toHaveAccessibleName(new RegExp(first));
+    await row.click();
     const order = page.getByRole("dialog");
+    await expect(order.getByRole("button", { name: en.close, exact: true })).toBeVisible();
+    await expect(order.getByText(t("en", "orderInBatch", { batch }))).toBeVisible();
+    await expect(order.getByRole("button", { name: batch, exact: true })).toHaveCount(0);
+    const visibleNumber = await order.locator(".ocard-num").evaluate(node => {
+      const copy = node.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll(".sr-only").forEach(item => item.remove());
+      return (copy.textContent ?? "").replace(/\s+/g, "");
+    });
+    expect(visibleNumber).toBe(first);
+    await expect(order.locator(".acc-order > summary")).not.toContainText("received the batch");
+    await expect(order.locator(".ocard-last")).toContainText("received the batch");
     await expect(order.getByRole("button", { name: en.boardStartProcessing })).toBeVisible();
     await contrast(page);
     await confirmAction(page, en.boardStartProcessing);
+    await expect(page.locator("button.order-row").filter({ hasText: first })).toContainText(en.phaseProcessing);
 
     await page.locator("button.order-row").filter({ hasText: first }).click();
     await page.getByRole("button", { name: en.moreOrderActions }).click();
@@ -97,12 +120,16 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     await expect(returned.locator(".exc .ph")).toContainText(t("en", "movedBackTo", { phase: en.phaseReceived }));
     await contrast(page);
     await returned.getByRole("button", { name: en.close }).click();
+    await expect(page.locator("button.order-row").filter({ hasText: first })).toBeFocused();
 
     await confirmAction(page, t("en", "boardStartProcessingMany", { count: 2 }));
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseProcessing);
     await confirmAction(page, t("en", "boardMarkRemainingReady", { count: 2 }));
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReady);
     await page.locator("button.order-row").filter({ hasText: first }).click();
     await expect(page.locator(".info-band")).toHaveCount(1);
-    await expect(page.locator(".info-band")).toContainText(t("en", "boardSendReturnOnce", { total: 2, ready: 2 }));
+    await expect(page.locator(".info-band")).toHaveText(t("en", "boardAllReady", { count: 2 }));
+    await expect(page.locator(".info-band")).not.toContainText(en.phaseReady);
     await page.getByRole("button", { name: en.close }).click();
     await page.locator("button.order-row").filter({ hasText: second }).click();
     await expect(page.locator(".info-band")).toHaveCount(0);
@@ -131,8 +158,10 @@ test("a stale move-back shows the error inside the sheet and refresh recovers", 
     await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendOne", { batch }));
     await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
     await confirmAction(page, en.boardMarkBatchReceived);
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReceived);
     await page.locator("button.order-row").filter({ hasText: ticket }).click();
     await confirmAction(page, en.boardStartProcessing);
+    await expect(page.locator("button.order-row").filter({ hasText: ticket })).toContainText(en.phaseProcessing);
     await page.locator("button.order-row").filter({ hasText: ticket }).click();
     await page.getByRole("button", { name: en.moreOrderActions }).click();
     await page.getByRole("menuitem", { name: en.boardBackToReceived }).click();
@@ -152,6 +181,40 @@ test("a stale move-back shows the error inside the sheet and refresh recovers", 
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("button.order-row").filter({ hasText: ticket })).toContainText(en.phaseProcessing);
   } finally {
+    await cleanTransfers(pool, staff, [ticket]);
+  }
+});
+
+test("an order sheet still closes while a change is uncertain", async ({ page, context }) => {
+  const pool = createPool(process.env.DATABASE_URL);
+  const staff: string[] = [];
+  const ticket = "R3-UNCERTAIN";
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    await signIn(context, pool, staff, "+12125550187");
+    await pool.query(
+      `insert into cents_orders
+        (store_id, order_number, status, source, customer_first_name, customer_last_name, customer_last_initial, created_at, updated_at)
+        values ('soho',$1,'SUBMITTED','webhook','Dana','Whitfield','W',now(),now())`,
+      [ticket],
+    );
+    await page.goto("/orders?store=soho");
+    await page.getByRole("checkbox", { name: "#" + ticket, exact: true }).check();
+    await page.getByRole("button", { name: en.ordersCreatePlan }).click();
+    const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
+    await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendOne", { batch }));
+    await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
+    await page.route("**/api/batches**", route => route.abort());
+    await confirmAction(page, en.boardMarkBatchReceived);
+    await expect(page.getByText(en.retryToCheck)).toBeVisible();
+    await page.locator("button.order-row").click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("button", { name: en.close, exact: true })).toBeEnabled();
+    await sheet.getByRole("button", { name: en.close, exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: en.checkPending })).toBeVisible();
+  } finally {
+    await page.unroute("**/api/batches**").catch(() => undefined);
     await cleanTransfers(pool, staff, [ticket]);
   }
 });

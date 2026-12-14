@@ -5,6 +5,7 @@ import type { StoreId } from "../../db/eligible-orders";
 import { t, type Locale } from "../../i18n";
 import type { BatchChange } from "../../transfer/commands";
 import { ConfirmSheet } from "../ui/confirm-sheet";
+import { OrderNumber } from "../ui/order-number";
 import { useBatchChange } from "../use-batch-change";
 import { ContentsForm, type SentTrip } from "./contents-form";
 
@@ -83,7 +84,7 @@ export function Planner({ locale, staffId, origin, storeName, plan, members, chi
                     {members.map(number => (
                       <li key={number}>
                         <div className="order-row member-row">
-                          <strong className="onum">#{number}</strong>
+                          <OrderNumber className="onum" value={number} />
                           <label className="remove-toggle">
                             <input type="checkbox" checked={removing.includes(number)}
                               onChange={event => setRemoving(event.target.checked ? [...removing, number] : removing.filter(n => n !== number))} />

@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { customerAccessibleLabel, type CustomerDisplay } from "../../cents/customer-display";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import type { StoreAction, PhaseCorrection } from "../../transfer/commands";
 import { useBoardChanges } from "../board/store-actions";
+import { OrderNumber } from "./order-number";
+import { returnPanelCopy } from "./return-hint";
 import { Sheet } from "./sheet";
 import { StepBackSheet } from "./stepback-sheet";
 import { ConfirmSheet } from "./confirm-sheet";
@@ -22,22 +24,62 @@ function Dots() {
   return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="19" cy="12" r="2.2" /></svg>;
 }
 
+function CloseIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="#1C1917" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
+}
+
+function useSwipeClose(onClose: () => void, enabled: boolean) {
+  const start = useRef<{ y: number; id: number } | null>(null);
+  const reset = () => { start.current = null; };
+  const onPointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (!enabled || event.button !== 0) return;
+    if (event.target instanceof Element && event.target.closest("button")) return;
+    start.current = { y: event.clientY, id: event.pointerId };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerUp = (event: PointerEvent<HTMLElement>) => {
+    if (!start.current || start.current.id !== event.pointerId) return;
+    const distance = event.clientY - start.current.y;
+    reset();
+    if (enabled && distance > 56) onClose();
+  };
+  const onPointerCancel = (event: PointerEvent<HTMLElement>) => {
+    if (start.current?.id === event.pointerId) reset();
+  };
+  return { onPointerDown, onPointerUp, onPointerCancel };
+}
+
 export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, showReturnHint, ready, total, latest, latestTime, advance, back, children }: Props) {
   const [view, setView] = useState<"closed" | "order" | "advance" | "back">("closed");
   const [menu, setMenu] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (view !== "closed") wasOpen.current = true;
+    else if (wasOpen.current) {
+      wasOpen.current = false;
+      const button = opener.current;
+      window.setTimeout(() => button?.focus(), 0);
+    }
+  }, [view]);
   const { submit, busy, uncertain, message, setMessage } = useBoardChanges();
   const disabled = busy || uncertain;
-  const close = () => { setMenu(false); setView("closed"); };
+  const close = () => {
+    if (busy) return;
+    setMenu(false);
+    setView("closed");
+  };
   const title = customerAccessibleLabel(number, name);
   const forwardLabel = t(locale, phase === "received" ? "boardStartProcessing" : "boardMarkReady");
   const backPhase = phase === "processing" ? "received" : "processing";
   const backLabel = t(locale, phase === "processing" ? "boardBackToReceived" : "boardBackToProcessing");
   const badge = phase === "ready_for_return" ? "ready" : phase.replaceAll("_", "-");
   const step = ["planned", "sent", "received", "processing", "ready_for_return", "return_sent", "returned"].indexOf(phase) + 1;
+  const swipe = useSwipeClose(close, !busy);
   return <>
-    <button className="ord order-row" aria-label={title} onClick={() => setView("order")}>
+    <button ref={opener} className="ord order-row" aria-label={title} onClick={() => setView("order")}>
       <span className="ord-main">
-        <span className="ord-num">#{number}</span>
+        <OrderNumber className="ord-num" value={number} />
         <span className="ord-who">
           {name.primary && <span className="ord-name">{name.primary}</span>}
           {name.secondary && <span className="ord-first">{name.secondary}</span>}
@@ -49,17 +91,26 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
       </span>
       <span className="chev" aria-hidden="true">›</span>
     </button>
-    {view === "order" && <Sheet open hideTitle title={title} onClose={close} closeLabel={t(locale, "close")}>
-      <p className="back-row sheet-back"><button type="button" className="back-btn" onClick={close}>
-        <span className="back-arrow" aria-hidden="true">←</span> {batch}
-      </button></p>
+    {view === "order" && <Sheet open hideTitle hideCancel className="sheet-order" title={title} onClose={close} closeLabel={t(locale, "close")}>
+      <header className="sheet-head" {...swipe}>
+        <div className="sheet-grab" aria-hidden="true" />
+        <div className="sheet-bar">
+          <p className="sheet-context">{t(locale, "orderInBatch", { batch })}</p>
+          <button type="button" className="sheet-x" aria-label={t(locale, "close")} disabled={busy} onClick={close}><CloseIcon /></button>
+        </div>
+      </header>
       <article className="ocard">
         <div className="ocard-id">
-          <span className="ocard-num">#{number}</span>
+          <OrderNumber className="ocard-num" value={number} />
           <div className="ocard-who">
             {name.primary && <h3 className="ocard-name">{name.primary}</h3>}
             {name.secondary && <span className="ocard-first">{name.secondary}</span>}
           </div>
+          {back && <button type="button" className="more-btn" aria-haspopup="menu" aria-expanded={menu}
+            aria-label={t(locale, "moreOrderActions")} onClick={() => setMenu(!menu)}><Dots /></button>}
+          {menu && back && <div className="more-menu" role="menu">
+            <button type="button" role="menuitem" onClick={() => { setMessage(""); setMenu(false); setView("back"); }}>{backLabel}</button>
+          </div>}
         </div>
         <div className="ocard-status">
           <span className={`badge badge-${badge}`}>{phaseLabel(locale, phase)}</span>
@@ -70,18 +121,9 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
         </dl>
         {latest && <div className="ocard-last"><span className="av" aria-hidden="true">{latest.slice(0, 1)}</span><div><b>{latest}</b>{latestTime && <small>{latestTime}</small>}</div></div>}
         <div className="ocard-next">
-          {showReturnHint && <div className="info-band">{phaseLabel(locale, "ready_for_return")}<small>{t(locale, "boardSendReturnOnce", { total, ready })}</small></div>}
+          {showReturnHint && <p className="info-band">{returnPanelCopy(locale, ready, total)}</p>}
           {advance && <div className="act-row">
             <button className="btn btn-order" disabled={disabled} onClick={() => setView("advance")}>{forwardLabel}</button>
-            {back && <button type="button" className="more-btn" aria-haspopup="menu" aria-expanded={menu}
-              aria-label={t(locale, "moreOrderActions")} onClick={() => setMenu(!menu)}><Dots /></button>}
-          </div>}
-          {!advance && back && <div className="act-row">
-            <button type="button" className="more-btn" aria-haspopup="menu" aria-expanded={menu}
-              aria-label={t(locale, "moreOrderActions")} onClick={() => setMenu(!menu)}><Dots /></button>
-          </div>}
-          {menu && back && <div className="more-menu" role="menu">
-            <button type="button" role="menuitem" onClick={() => { setMessage(""); setMenu(false); setView("back"); }}>{backLabel}</button>
           </div>}
         </div>
       </article>

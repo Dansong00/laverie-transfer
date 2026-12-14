@@ -7,6 +7,7 @@ import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import type { OrderConfirmation } from "./planner";
 import { staffLabel } from "../../staff/label";
+import { OrderNumber } from "../ui/order-number";
 import type { contentsHistory } from "../../transfer/contents";
 
 export type SentTrip = Awaited<ReturnType<typeof contentsHistory>> & {
@@ -75,7 +76,7 @@ export function ContentsForm({
             <ul>
               {remaining.map((m) => (
                 <li key={m.number}>
-                  <div className="order-row member-row"><strong className="onum">#{m.number}</strong> <span>{phaseLabel(locale, m.phase)}</span>
+                  <div className="order-row member-row"><OrderNumber className="onum" value={m.number} /> <span>{phaseLabel(locale, m.phase)}</span>
                     {admin && canCorrect && (
                       <label className="remove-toggle">
                         <input
@@ -122,9 +123,9 @@ export function ContentsForm({
               change: { ...command, kind: "confirmContents", store },
               details: <dl className="contents-diff">
                 <dt>{t(locale, "ordersRemaining")}</dt>
-                <dd>{remaining.length ? remaining.map(m => "#" + m.number).join(", ") : t(locale, "ordersNoneRemaining")}</dd>
+                <dd>{remaining.length ? remaining.map((m, index) => <span key={m.number}>{index > 0 && ", "}<OrderNumber value={m.number} /></span>) : t(locale, "ordersNoneRemaining")}</dd>
                 {removed.length > 0 && <><dt>{t(locale, "ordersRemoved")}</dt>
-                  <dd><del>{removed.map(m => "#" + m.number).join(", ")}</del></dd></>}
+                  <dd><del>{removed.map((m, index) => <span key={m.number}>{index > 0 && ", "}<OrderNumber value={m.number} /></span>)}</del></dd></>}
               </dl>,
             });
           }}
@@ -138,7 +139,7 @@ export function ContentsForm({
           <ul>
             {removed.map((m) => (
               <li className="history-entry" key={m.number + String(m.removedAt)}>
-                <del className="onum">#{m.number}</del> ·{" "}
+                <del className="onum"><OrderNumber value={m.number} /></del> ·{" "}
                 {t(locale,
                   m.removalKind === "correctSentMembership" ? "didNotTravel" : "ordersRemovedBeforeDeparture",
                 )}
@@ -155,7 +156,7 @@ export function ContentsForm({
             <li className="step is-done" key={h.id}>
               <span className="dot" aria-hidden="true" />
               <div className="contents-step">
-                <strong className="onum">#{h.number}</strong> ·{" "}
+                <OrderNumber className="onum" value={h.number} /> ·{" "}
                 {h.action === "correctSentMembership"
                   ? t(locale, "ordersDepartureCorrected")
                   : h.action === "send"
@@ -192,7 +193,7 @@ export function ContentsForm({
                 {c.orderKeys.length
                   ? t(locale, "ordersConfirmed", {
                       name: staffLabel(c.name),
-                      numbers: c.orderKeys.map((key) => "#" + key.orderNumber).join(", "),
+                      numbers: c.orderKeys.map((key) => key.orderNumber).join(", "),
                     })
                   : t(locale, "ordersConfirmedEmpty", { name: staffLabel(c.name) })}
                 {" · "}<HistoryTime locale={locale} at={c.at} />

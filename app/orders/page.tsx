@@ -1,3 +1,4 @@
+import { OrderNumber } from "../ui/order-number";
 import { AppHeader } from "../ui/app-header";
 import { BackButton } from "../ui/back-button";
 import { Toast } from "../ui/toast";
@@ -96,7 +97,7 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
                     <li key={order.orderNumber}>
                       <label className="order-row selectable">
                         <input aria-label={"#" + order.orderNumber} className="check" type="checkbox" name="add" value={order.orderNumber} />
-                        <strong className="onum">#{order.orderNumber}</strong>
+                        <OrderNumber className="onum" value={order.orderNumber} />
                         <NameLines name={displayCustomerName({
                           firstName: order.customerFirstName,
                           lastName: order.customerLastName,
