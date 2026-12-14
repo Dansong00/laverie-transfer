@@ -175,6 +175,12 @@
   cursor: pointer;
 }
 .r4-cancel svg { width: 18px; height: 18px; }
+.r4-cancel:disabled, .r4-btn-danger:disabled, .plan-edit .r4-add:disabled {
+  border-color: hsl(var(--border));
+  background: hsl(var(--secondary));
+  color: hsl(var(--muted-foreground));
+  pointer-events: none;
+}
 .plan-edit.has-dock { padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
 .plan-edit.has-toast { padding-bottom: calc(236px + env(safe-area-inset-bottom)); }
 .plan-edit .dock-pin { border-top: 2px solid #e8e8e8; }
@@ -221,7 +227,7 @@
 @keyframes rb-timer { to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .rb-toast i { animation: none; } }
 
-.rb-grab, .sheet-add .sheet-grab { width: 36px; height: 5px; border-radius: 3px; background: #d6d3d1; margin: 0 auto 12px; }
+.rb-grab, .sheet-add .sheet-grab { width: 36px; height: 5px; border-radius: 3px; background: #d6d3d1; margin: 0 auto 12px; touch-action: none; cursor: grab; }
 dialog.sheet.sheet-add {
   display: flex;
   flex-direction: column;

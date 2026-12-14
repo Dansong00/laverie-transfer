@@ -191,6 +191,7 @@ export const es = {
   noEligibleLeft: "No hay más pedidos de {store} listos para salir.",
   orderWord: "pedido",
   ordersWord: "pedidos",
+  plannedRemovalNote: "Retirado",
   ordersConfirmCancel: "¿Cancelar el lote {batch} y liberar sus pedidos?",
   ordersCancelBatch: "Cancelar lote",
   ordersRefresh: "Actualizar pedidos",

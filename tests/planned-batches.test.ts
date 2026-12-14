@@ -182,11 +182,18 @@ test("two staff editing the same version commit one change, and the other sees a
   const second = { ...edit("SOHO-B001", 1), add: ["3"] };
   const results = await Promise.all([saveBatch(token, first), saveBatch(other.token, second)]);
   expect(results.filter((r) => r.ok)).toHaveLength(1);
-  expect(results.find((r) => !r.ok)).toMatchObject({
-    status: 409, error: "BATCH_VERSION_CONFLICT", message: "This batch changed, refresh.",
+  const lost = results.find((r) => !r.ok);
+  const lostChange = results[0] === lost ? first : second;
+  const lostToken = results[0] === lost ? token : other.token;
+  expect(lost).toMatchObject({
+    status: 409, error: "BATCH_VERSION_CONFLICT", message: "This batch changed, refresh.", values: { version: 2 },
   });
   expect(await plannedMembers(first.batchId)).toHaveLength(2);
   expect(await plannedBatches("soho")).toEqual([{ id: first.batchId, version: 2 }]);
+  expect(await saveBatch(lostToken, { ...lostChange, operationId: randomUUID(), expectedVersion: 2 })).toMatchObject({
+    ok: true, result: { version: 3 },
+  });
+  expect(await plannedMembers(first.batchId)).toHaveLength(3);
 });
 
 const send = (expectedVersion = 1) => ({

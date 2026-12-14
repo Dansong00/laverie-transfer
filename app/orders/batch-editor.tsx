@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { t, type Locale } from "../../i18n";
 import type { StoreId } from "../../db/eligible-orders";
+import { plannedRemovalNote } from "../../transfer/removal-note";
 import { BackButton } from "../ui/back-button";
 import { OrderNumber } from "../ui/order-number";
 import { Sheet } from "../ui/sheet";
@@ -19,8 +20,45 @@ export type PlanOrder = {
 type Change = { add: string[]; remove: { orderNumber: string; note: string }[] };
 
 const undoMs = 6000;
-// The planning API still requires a removal note. This screen does not ask for one.
-const removalNote = "Removed";
+
+function picksKey(staffId: string, batchId: string) {
+  return `planned-picks:${staffId}:${batchId}`;
+}
+
+const pickListeners = new Set<() => void>();
+
+function writePicks(key: string, ids: string[]) {
+  try {
+    if (ids.length) localStorage.setItem(key, JSON.stringify(ids));
+    else localStorage.removeItem(key);
+  } catch { /* Picks are optional when tab storage is unavailable. */ }
+  for (const listener of pickListeners) listener();
+}
+
+function subscribePicks(listener: () => void) {
+  pickListeners.add(listener);
+  return () => { pickListeners.delete(listener); };
+}
+
+function useSwipeClose(onClose: () => void) {
+  const start = useRef<{ y: number; id: number } | null>(null);
+  const reset = () => { start.current = null; };
+  const onPointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    start.current = { y: event.clientY, id: event.pointerId };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerUp = (event: PointerEvent<HTMLElement>) => {
+    if (!start.current || start.current.id !== event.pointerId) return;
+    const distance = event.clientY - start.current.y;
+    reset();
+    if (distance > 56) onClose();
+  };
+  const onPointerCancel = (event: PointerEvent<HTMLElement>) => {
+    if (start.current?.id === event.pointerId) reset();
+  };
+  return { onPointerDown, onPointerUp, onPointerCancel };
+}
 
 function byNumber(orders: PlanOrder[]) {
   return [...orders].sort((a, b) => (a.orderNumber < b.orderNumber ? -1 : a.orderNumber > b.orderNumber ? 1 : 0));
@@ -58,7 +96,6 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
 }) {
   const { busy, message, uncertain, submit } = useBatchChange(staffId, origin, locale);
   const [members, setMembers] = useState(initialMembers);
-  const [picks, setPicks] = useState<string[]>([]);
   const [picker, setPicker] = useState(false);
   const [canceling, setCanceling] = useState(false);
   const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
@@ -73,6 +110,22 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     for (const order of [...initialMembers, ...eligible]) map.set(order.orderNumber, order);
     return map;
   }, [initialMembers, eligible]);
+  const storedPicks = picksKey(staffId, plan.id);
+  const picksRaw = useSyncExternalStore(
+    subscribePicks,
+    () => { try { return localStorage.getItem(storedPicks) || "[]"; } catch { return "[]"; } },
+    () => "[]",
+  );
+  const picks = useMemo(() => {
+    try {
+      const parsed = JSON.parse(picksRaw);
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string" && known.has(item)) : [];
+    } catch {
+      return [];
+    }
+  }, [picksRaw, known]);
+  const conflictVersion = useRef<number | null>(null);
+  const swipe = useSwipeClose(() => setPicker(false));
 
   useEffect(() => {
     if (!undo) return;
@@ -105,6 +158,36 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     setUndo(null);
   }
 
+  function rememberPicks(ids: string[]) {
+    writePicks(storedPicks, ids);
+  }
+
+  function outstandingUpdate() {
+    const prefix = `planned-batch:${staffId}:${origin}:`;
+    const key = Object.keys(localStorage).find((item) => item.startsWith(prefix));
+    if (!key) return null;
+    try {
+      const body = JSON.parse(localStorage.getItem(key) || "");
+      if (!body || body.kind !== "updateBatch") return null;
+      const add = Array.isArray(body.add) ? body.add.filter((id: unknown): id is string => typeof id === "string") : [];
+      const remove = Array.isArray(body.remove)
+        ? body.remove.filter((item: { orderNumber?: unknown }) => item && typeof item.orderNumber === "string")
+        : [];
+      return { add, remove: remove as { orderNumber: string }[] };
+    } catch {
+      return null;
+    }
+  }
+
+  function applyMembership(base: PlanOrder[], change: { add: string[]; remove: { orderNumber: string }[] }) {
+    const removed = new Set(change.remove.map((item) => item.orderNumber));
+    const kept = base.filter((order) => !removed.has(order.orderNumber));
+    const added = change.add
+      .map((id) => known.get(id))
+      .filter((order): order is PlanOrder => Boolean(order) && !kept.some((member) => member.orderNumber === order!.orderNumber));
+    return byNumber([...kept, ...added]);
+  }
+
   const visibleEligible = byNumber([...known.values()].filter((order) => !members.some((member) => member.orderNumber === order.orderNumber) && !held.has(order.orderNumber)));
 
   async function persist(change: Change, next: PlanOrder[]) {
@@ -121,10 +204,13 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     }, false, true);
     if (!outcome.ok) {
       setMembers(committed.current);
+      if (outcome.pending) return false;
+      if (typeof outcome.version === "number") conflictVersion.current = outcome.version;
       setSave("error");
       return false;
     }
     version.current = outcome.version;
+    conflictVersion.current = null;
     committed.current = next;
     setMembers(next);
     failed.current = null;
@@ -139,7 +225,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     const next = members.filter((order) => order.orderNumber !== id);
     setMembers(next);
     setHeld((current) => new Set(current).add(id));
-    const ok = await persist({ add: [], remove: [{ orderNumber: id, note: removalNote }] }, next);
+    const ok = await persist({ add: [], remove: [{ orderNumber: id, note: plannedRemovalNote }] }, next);
     if (ok) setUndo({ id, until: Date.now() + undoMs });
     else release(id);
   }
@@ -148,49 +234,69 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     if (!undo || shown === "saving") return;
     const id = undo.id;
     const order = known.get(id);
-    setUndo(null);
-    release(id);
     if (!order) return;
     const next = byNumber([...members, order]);
     setMembers(next);
     const ok = await persist({ add: [id], remove: [] }, next);
-    if (!ok) setMembers(committed.current);
+    if (!ok) {
+      setMembers(committed.current);
+      return;
+    }
+    release(id);
+    setUndo(null);
   }
 
   function toggle(id: string) {
-    setPicks((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+    const next = picks.includes(id) ? picks.filter((item) => item !== id) : [...picks, id];
+    rememberPicks(next);
   }
 
   async function addPicked() {
-    if (!picks.length || shown === "saving") return;
+    const chosen = picks.filter((id) => !members.some((order) => order.orderNumber === id));
+    if (!chosen.length || shown === "saving") return;
     commitToast();
-    const chosen = [...picks];
     const next = byNumber([...members, ...chosen.map((id) => known.get(id)).filter((order): order is PlanOrder => Boolean(order))]);
     setMembers(next);
     setPicker(false);
-    setPicks([]);
+    rememberPicks([]);
     const ok = await persist({ add: chosen, remove: [] }, next);
-    if (!ok) setPicks(chosen);
+    if (!ok) rememberPicks(chosen);
+  }
+
+  function finishMembership(change: { add: string[]; remove: { orderNumber: string }[] }, next: PlanOrder[]) {
+    committed.current = next;
+    setMembers(next);
+    if (change.add.length) rememberPicks(picks.filter((id) => !change.add.includes(id)));
+    if (change.add.length === 0 && change.remove.length === 1) {
+      const id = change.remove[0].orderNumber;
+      setHeld((current) => new Set(current).add(id));
+      setUndo({ id, until: Date.now() + undoMs });
+    }
+    setSave("saved");
   }
 
   async function retry() {
     if (shown === "saving") return;
     if (uncertain) {
+      const stored = outstandingUpdate();
       setSave("saving");
-      const outcome = await submit();
-      if (!outcome.ok) setSave("error");
+      const outcome = await submit(undefined, false, Boolean(stored));
+      if (!outcome.ok) {
+        if (!outcome.pending) setSave("error");
+        return;
+      }
+      version.current = outcome.version;
+      if (stored) finishMembership(stored, applyMembership(committed.current, stored));
+      else setSave("saved");
       return;
     }
     const change = failed.current;
     const next = pendingView.current;
     if (!change || !next) return;
+    if (conflictVersion.current) version.current = conflictVersion.current;
     setMembers(next);
     const ok = await persist(change, next);
-    if (ok && change.add.length === 0 && change.remove.length === 1) {
-      const id = change.remove[0].orderNumber;
-      setHeld((current) => new Set(current).add(id));
-      setUndo({ id, until: Date.now() + undoMs });
-    }
+    if (ok) finishMembership(change, next);
   }
 
   async function send() {
@@ -204,10 +310,11 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       batchId: plan.id,
       expectedVersion: version.current,
     });
-    if (!outcome.ok) setSave("error");
+    if (!outcome.ok && !outcome.pending) setSave("error");
   }
 
   async function confirmCancel() {
+    if (shown === "saving") return;
     setCanceling(false);
     commitToast();
     setSave("saving");
@@ -217,11 +324,13 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       batchId: plan.id,
       expectedVersion: version.current,
     });
-    if (!outcome.ok) setSave("error");
+    if (!outcome.ok && !outcome.pending) setSave("error");
   }
 
   const count = members.length;
-  const pickedNote = !picker && picks.length > 0;
+  const openPicks = picks.filter((id) => !members.some((order) => order.orderNumber === id));
+  const pickedNote = !picker && openPicks.length > 0;
+  const saving = shown === "saving";
   const eligibleNote = t(locale, visibleEligible.length === 1 ? "eligibleOne" : "eligibleMany", { count: visibleEligible.length, store: storeName });
 
   return <main className={`e2e-body orders-screen plan-edit has-dock${undo ? " has-toast" : ""}`}>
@@ -244,31 +353,31 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       {members.length ? members.map((order) => (
         <div className="r4row" key={order.orderNumber}>
           <OrderLine order={order} detergentLabel={t(locale, "personalDetergent")} />
-          <button type="button" className="r4-icon" aria-label={t(locale, "removeFromBatch", { id: order.orderNumber })} disabled={shown === "saving"} onClick={() => void remove(order.orderNumber)}>
+          <button type="button" className="r4-icon" aria-label={t(locale, "removeFromBatch", { id: order.orderNumber })} disabled={saving} onClick={() => void remove(order.orderNumber)}>
             <StopIcon />
           </button>
         </div>
       )) : <p className="r4-empty">{t(locale, "noOrdersInBatch")}</p>}
     </div>
-    <button type="button" className="btn btn-outline r4-add" onClick={() => { commitToast(); setPicker(true); }}>
+    <button type="button" className="btn btn-outline r4-add" disabled={saving} onClick={() => { commitToast(); setPicker(true); }}>
       <PlusIcon />{t(locale, "addOrders")}
     </button>
     <p className="r4-note">
-      {pickedNote && <><span className="rb-picked">{t(locale, picks.length === 1 ? "pickedOne" : "pickedMany", { count: picks.length })}</span>{" · "}</>}
+      {pickedNote && <><span className="rb-picked">{t(locale, openPicks.length === 1 ? "pickedOne" : "pickedMany", { count: openPicks.length })}</span>{" · "}</>}
       {eligibleNote}
     </p>
-    <button type="button" className="r4-cancel" onClick={() => setCanceling(true)}>
+    <button type="button" className="r4-cancel" disabled={saving} onClick={() => setCanceling(true)}>
       <TrashIcon />{t(locale, "ordersCancelBatch")}
     </button>
     {message && <p className="banner banner-warn" role="status">{message}</p>}
-    {uncertain && <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void submit()}>{t(locale, "checkPending")}</button>}
+    {uncertain && <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void retry()}>{t(locale, "checkPending")}</button>}
     <div className="dock-pin">
-      {undo && <UndoToast locale={locale} id={undo.id} onUndo={() => void undoRemove()} />}
-      <button type="button" className="btn" disabled={!count || shown === "saving"} onClick={() => void send()}>{t(locale, "ordersMarkSent")}</button>
+      {undo && <UndoToast locale={locale} id={undo.id} disabled={saving} onUndo={() => void undoRemove()} />}
+      <button type="button" className="btn" disabled={!count || saving} onClick={() => void send()}>{t(locale, "ordersMarkSent")}</button>
       <p className="btn-hint">{count ? t(locale, count === 1 ? "sendHintOne" : "sendHintMany", { count, store: destinationName }) : t(locale, "sendNeedOrder")}</p>
     </div>
     {picker && <Sheet open hideTitle hideCancel className="sheet-add" title={t(locale, "addOrders")} closeLabel={t(locale, "close")} onClose={() => setPicker(false)}>
-      <div className="sheet-grab rb-grab" aria-hidden="true" />
+      <div className="sheet-grab rb-grab" aria-hidden="true" {...swipe} />
       <div className="r4-sheethead">
         <h2>{t(locale, "addOrders")}</h2>
         <button type="button" className="r4-icon" aria-label={t(locale, "closeKeepsPicks")} onClick={() => setPicker(false)}><CloseIcon /></button>
@@ -288,8 +397,8 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
         </div>
       </div>
       <div className="sheet-foot">
-        <button type="button" className="btn" disabled={!picks.length || shown === "saving"} onClick={() => void addPicked()}>
-          {picks.length ? t(locale, picks.length === 1 ? "addOneOrder" : "addManyOrders", { count: picks.length }) : t(locale, "pickOrdersToAdd")}
+        <button type="button" className="btn" disabled={!openPicks.length || saving} onClick={() => void addPicked()}>
+          {openPicks.length ? t(locale, openPicks.length === 1 ? "addOneOrder" : "addManyOrders", { count: openPicks.length }) : t(locale, "pickOrdersToAdd")}
         </button>
       </div>
     </Sheet>}
@@ -303,7 +412,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
         </li>)}
       </ul>
       <button type="button" className="rb-keep" onClick={() => setCanceling(false)}>{t(locale, "keepBatch")}</button>
-      <button type="button" className="r4-btn-danger" onClick={() => void confirmCancel()}>{t(locale, "yesCancelBatch")}</button>
+      <button type="button" className="r4-btn-danger" disabled={saving} onClick={() => void confirmCancel()}>{t(locale, "yesCancelBatch")}</button>
     </Sheet>}
   </main>;
 }
@@ -324,11 +433,11 @@ function OrderLine({ order, detergentLabel }: { order: PlanOrder; detergentLabel
   </div>;
 }
 
-function UndoToast({ locale, id, onUndo }: { locale: Locale; id: string; onUndo: () => void }) {
+function UndoToast({ locale, id, disabled, onUndo }: { locale: Locale; id: string; disabled: boolean; onUndo: () => void }) {
   const [before, after] = t(locale, "removedToast", { id: "\u0000" }).split("\u0000");
   return <div className="rb-toast" role="status">
     <span>{before}<b className="id"><OrderNumber value={id} /></b>{after}</span>
-    <button type="button" onClick={onUndo}>{t(locale, "undo")}</button>
+    <button type="button" disabled={disabled} onClick={onUndo}>{t(locale, "undo")}</button>
     <i aria-hidden="true" />
   </div>;
 }

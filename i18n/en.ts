@@ -189,6 +189,7 @@ export const en = {
   noEligibleLeft: "No other {store} orders are ready to go.",
   orderWord: "order",
   ordersWord: "orders",
+  plannedRemovalNote: "Removed",
   ordersConfirmCancel: "Cancel {batch} and release its orders?",
   ordersCancelBatch: "Cancel batch",
   ordersRefresh: "Refresh orders",

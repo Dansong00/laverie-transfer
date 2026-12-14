@@ -29,18 +29,30 @@ export async function signIn(client: BrowserContext, pool: pg.Pool, ids: string[
 }
 
 export async function cleanTransfers(pool: pg.Pool, ids: string[], tickets: string[]) {
-  await pool.query("delete from handoffs where staff_id=any($1::uuid[])", [ids]);
-  await pool.query(
-    "delete from batch_orders where batch_id in (select id from batches where created_by=any($1::uuid[]))",
-    [ids],
-  );
-  await pool.query("delete from batches where created_by=any($1::uuid[])", [ids]);
-  await pool.query("delete from operations where staff_id=any($1::uuid[])", [ids]);
-  await pool.query("delete from staff_preferences where staff_id=any($1::uuid[])", [ids]);
-  await pool.query("delete from sessions where staff_id=any($1::uuid[])", [ids]);
-  await pool.query("delete from staff where id=any($1::uuid[])", [ids]);
-  await pool.query("delete from cents_orders where order_number=any($1)", [tickets]);
-  await pool.query("delete from cents_raw_events where body->'order'->>'orderCode'=any($1::text[])", [tickets]);
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    // Wait out a save that is still committing, then remove its operation before the staff row.
+    await client.query("select id from staff where id = any($1::uuid[]) for update", [ids]);
+    await client.query("delete from handoffs where staff_id=any($1::uuid[])", [ids]);
+    await client.query(
+      "delete from batch_orders where batch_id in (select id from batches where created_by=any($1::uuid[]))",
+      [ids],
+    );
+    await client.query("delete from batches where created_by=any($1::uuid[])", [ids]);
+    await client.query("delete from operations where staff_id=any($1::uuid[])", [ids]);
+    await client.query("delete from staff_preferences where staff_id=any($1::uuid[])", [ids]);
+    await client.query("delete from sessions where staff_id=any($1::uuid[])", [ids]);
+    await client.query("delete from staff where id=any($1::uuid[])", [ids]);
+    await client.query("delete from cents_orders where order_number=any($1)", [tickets]);
+    await client.query("delete from cents_raw_events where body->'order'->>'orderCode'=any($1::text[])", [tickets]);
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
   await pool.end();
 }
 
@@ -98,6 +110,7 @@ export async function sendPlannedBatch(page: Page, label: string) {
   const mutation = watchMutation(page);
   await button.click();
   const result = await mutation.done;
+  if ("aborted" in result) throw new Error("send batch request was aborted");
   if ("status" in result && result.status >= 400 && (result.status !== 409 || !result.action)) {
     throw new Error(`send batch failed: ${result.status}${result.action ? ` (${result.action})` : ""}`);
   }

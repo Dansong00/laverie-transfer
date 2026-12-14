@@ -17,7 +17,7 @@ function canCheck(command: BatchChange) {
 
 export type BatchSubmitResult =
   | { ok: true; version: number; batchId: string; replayed: boolean; sent: boolean; cancelled: boolean }
-  | { ok: false };
+  | { ok: false; pending?: boolean; code?: string; version?: number };
 
 export function useBatchChange(staffId: string, origin: StoreId, locale: Locale) {
   const [busy, setBusy] = useState(false);
@@ -28,7 +28,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
 
   const submit = useCallback(
     async (change?: BatchChange, checkOnly = false, stay = false): Promise<BatchSubmitResult> => {
-      if (pending.current) return { ok: false };
+      if (pending.current) return { ok: false, pending: true };
       pending.current = true;
       let navigating = false;
       try {
@@ -88,7 +88,12 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
         setUncertain(false);
         if (!response.ok || !result.result || typeof result.result.version !== "number") {
           setMessage(translateApiError(locale, result));
-          return { ok: false };
+          const reported = Number(result.values?.version);
+          return {
+            ok: false,
+            code: typeof result.error === "string" ? result.error : undefined,
+            ...(Number.isInteger(reported) && { version: reported }),
+          };
         }
         const saved = {
           ok: true,

@@ -228,7 +228,7 @@ async function apply(tx: Tx, change: BatchChange, op: string, staffId: string): 
     .where(and(eq(batches.id, change.batchId), eq(batches.origin, change.origin)))
     .for("update");
   if (!batch) throw new BatchError(404, "BATCH_NOT_FOUND");
-  if (batch.version !== change.expectedVersion) throw new BatchError(409, "BATCH_VERSION_CONFLICT");
+  if (batch.version !== change.expectedVersion) throw new BatchError(409, "BATCH_VERSION_CONFLICT", { version: batch.version });
   if (batch.cancelledAt) throw new BatchError(409, "BATCH_CANCELLED");
   const cancelled = change.kind === "deleteBatch";
   const now = new Date();

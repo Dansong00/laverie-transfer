@@ -1,4 +1,4 @@
-import { confirmAction, sendPlannedBatch } from "./transfer-fixtures";
+import { confirmAction } from "./transfer-fixtures";
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createPool } from "../db/client";
@@ -114,7 +114,7 @@ test("staff can recover a saved plan after a lost response, edit it and release 
       },
       { times: 1 },
     );
-    await sendPlannedBatch(page, en.ordersMarkSent);
+    await page.locator(".dock-pin").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
     await expect(page.getByText(en.retryToCheck)).toBeVisible();
     expect(await pendingKeys()).toHaveLength(1);
     const statusCheck = page.waitForRequest((req) => req.url().endsWith("/api/batches?check=1"));

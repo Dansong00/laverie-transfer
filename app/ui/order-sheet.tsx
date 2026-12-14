@@ -73,7 +73,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
     setMenu(false);
     setView("closed");
   };
-  const title = customerAccessibleLabel(number, name);
+  const title = [customerAccessibleLabel(number, name), due].filter(Boolean).join(", ");
   const forwardLabel = t(locale, phase === "received" ? "boardStartProcessing" : "boardMarkReady");
   const backPhase = phase === "processing" ? "received" : "processing";
   const backLabel = t(locale, phase === "processing" ? "boardBackToReceived" : "boardBackToProcessing");

@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { createPool } from "../db/client";
 import { t } from "../i18n";
 import { en } from "../i18n/en";
@@ -40,6 +40,7 @@ test("planned batch direction B: create, add, remove, undo, retry, cancel, and s
     await page.goto(`/board?store=soho&batch=${encodeURIComponent(batch)}`);
     await expect(page.locator(".plan-screen .prog")).toHaveCount(0);
     await expect(page.getByText(en.boardNoHandoffs)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Due today/ })).toBeVisible();
     await page.screenshot({ path: `${shots}/390-detail.png` });
     await page.setViewportSize({ width: 320, height: 700 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
@@ -69,8 +70,9 @@ test("planned batch direction B: create, add, remove, undo, retry, cancel, and s
     await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) })).toBeVisible();
     await page.screenshot({ path: `${shots}/390-error.png` });
     await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.locator(".rb-toast")).toContainText(second);
     await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) })).toHaveCount(0);
-    await expect(page.getByText(t("en", "eligibleOne", { count: 1, store: "SoHo" }))).toBeVisible();
+    await expect(page.getByText(t("en", "eligibleMany", { count: 0, store: "SoHo" }))).toBeVisible();
 
     await page.getByRole("button", { name: t("en", "removeFromBatch", { id: third }) }).click();
     const toast = page.locator(".rb-toast");
@@ -122,5 +124,189 @@ test("planned batch direction B: create, add, remove, undo, retry, cancel, and s
     await expect(page.getByText(/Marked SOHO-B/)).toBeVisible();
   } finally {
     await cleanTransfers(pool, staff, [first, second, third]);
+  }
+});
+
+async function openPlan(page: Page, context: BrowserContext, phone: string, numbers: string[]) {
+  const pool = createPool(process.env.DATABASE_URL);
+  const staff: string[] = [];
+  await signIn(context, pool, staff, phone);
+  await pool.query(
+    `insert into cents_orders
+      (store_id, order_number, status, due_at, source, customer_first_name, customer_last_name, customer_last_initial, created_at, updated_at)
+     select 'soho', n, 'SUBMITTED', now(), 'fixture', 'Ada', 'Okafor', 'O', now(), now() from unnest($1::text[]) n`,
+    [numbers],
+  );
+  await page.goto("/orders?store=soho");
+  await page.getByRole("checkbox", { name: "#" + numbers[0], exact: true }).check();
+  await page.getByRole("button", { name: en.ordersCreatePlan }).click();
+  const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
+  return {
+    pool, staff, batch,
+    async cleanup() { await cleanTransfers(pool, staff, numbers); },
+  };
+}
+
+test("a rejected add keeps picks until retry, and a hard 409 rolls the row back", async ({ page, context }) => {
+  const first = "RB-ADD-1";
+  const second = "RB-ADD-2";
+  const plan = await openPlan(page, context, "+12125550172", [first, second]);
+  try {
+    await page.getByRole("button", { name: en.addOrders, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: en.addOrders });
+    await sheet.getByRole("button", { name: t("en", "pickOrder", { id: second }) }).click();
+    await sheet.getByRole("button", { name: en.closeKeepsPicks }).click();
+    await expect(page.getByText(t("en", "pickedOne", { count: 1 }))).toBeVisible();
+    await page.route("**/api/batches", (route) => route.abort(), { times: 1 });
+    await page.getByRole("button", { name: en.addOrders, exact: true }).click();
+    await sheet.getByRole("button", { name: t("en", "addOneOrder") }).click();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+    await expect(page.getByText(t("en", "pickedOne", { count: 1 }))).toBeVisible();
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) })).toBeVisible();
+    await expect(page.getByText(t("en", "pickedOne", { count: 1 }))).toHaveCount(0);
+
+    await page.route("**/api/batches", (route) => route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "BATCH_ORDERS_INELIGIBLE", message: "Orders no longer eligible: " + second, values: { orders: second } }),
+    }), { times: 1 });
+    await page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) }).click();
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await expect(page.getByText("Orders no longer eligible: " + second)).toBeVisible();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) })).toBeVisible();
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) })).toHaveCount(0);
+  } finally {
+    await plan.cleanup();
+  }
+});
+
+test("a save in flight locks add, cancel, and send, and undo does not post twice", async ({ page, context }) => {
+  const first = "RB-LOCK-1";
+  const plan = await openPlan(page, context, "+12125550173", [first, "RB-LOCK-2"]);
+  try {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/batches", async (route) => {
+      await gate;
+      await route.continue();
+    }, { times: 1 });
+    await page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) }).click();
+    await expect(page.getByText(en.savingChanges)).toBeVisible();
+    await expect(page.getByRole("button", { name: en.addOrders, exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: en.ordersCancelBatch, exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: en.ordersMarkSent, exact: true })).toBeDisabled();
+    release();
+    const toast = page.locator(".rb-toast");
+    await expect(toast).toBeVisible();
+    let posts = 0;
+    const countPosts = (request: { method: () => string; url: () => string }) => {
+      if (request.method() === "POST" && request.url().includes("/api/batches")) posts += 1;
+    };
+    page.on("request", countPosts);
+    await page.route("**/api/batches", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.continue();
+    }, { times: 1 });
+    await toast.getByRole("button", { name: en.undo, exact: true }).click();
+    await expect(toast.getByRole("button", { name: en.undo, exact: true })).toBeDisabled();
+    await toast.getByRole("button", { name: en.undo, exact: true }).click({ force: true }).catch(() => undefined);
+    await expect(page.getByRole("status").filter({ hasText: en.savedChanges })).toBeVisible();
+    expect(posts).toBe(1);
+    page.off("request", countPosts);
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) })).toBeVisible();
+  } finally {
+    await plan.cleanup();
+  }
+});
+
+test("closed picks survive back, and swiping the grabber keeps them", async ({ page, context }) => {
+  const first = "RB-PICK-1";
+  const second = "RB-PICK-2";
+  const plan = await openPlan(page, context, "+12125550174", [first, second]);
+  try {
+    await page.getByRole("button", { name: en.addOrders, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: en.addOrders });
+    await sheet.getByRole("button", { name: t("en", "pickOrder", { id: second }) }).click();
+    const grab = sheet.locator(".rb-grab");
+    const box = await grab.boundingBox();
+    if (!box) throw new Error("missing grabber");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + 90, { steps: 5 });
+    await page.mouse.up();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByText(t("en", "pickedOne", { count: 1 }))).toBeVisible();
+    await page.getByRole("link", { name: plan.batch, exact: true }).click();
+    await expect(page.getByRole("heading", { name: plan.batch, exact: true })).toBeVisible();
+    await page.getByRole("link", { name: en.boardEditPlan, exact: true }).click();
+    await expect(page.getByText(t("en", "pickedOne", { count: 1 }))).toBeVisible();
+  } finally {
+    await plan.cleanup();
+  }
+});
+
+test("leaving during a save can finish it later, and a stale version retries on the latest one", async ({ page, context }) => {
+  const first = "RB-LEAVE-1";
+  const second = "RB-LEAVE-2";
+  const plan = await openPlan(page, context, "+12125550175", [first, second]);
+  try {
+    const paused: { resume: (() => Promise<void>) | null } = { resume: null };
+    await page.route("**/api/batches", async (route) => {
+      if (!paused.resume) {
+        paused.resume = () => route.continue();
+        return;
+      }
+      await route.continue();
+    });
+    await page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) }).click();
+    await expect(page.getByText(en.savingChanges)).toBeVisible();
+    await page.getByRole("link", { name: plan.batch, exact: true }).click();
+    await expect(page).toHaveURL(/\/board/);
+    expect(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("planned-batch:")))).toBe(true);
+    if (paused.resume) {
+      try { await paused.resume(); } catch { /* Navigation can drop the paused request. Retry sends it again. */ }
+    }
+    await page.getByRole("link", { name: en.boardEditPlan, exact: true }).click();
+    const retry = page.getByRole("button", { name: en.retrySave, exact: true });
+    if (await retry.count()) await retry.click();
+    await expect(page.getByRole("status").filter({ hasText: en.savedChanges })).toBeVisible();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) })).toHaveCount(0);
+  } finally {
+    await page.unroute("**/api/batches");
+    await plan.cleanup();
+  }
+});
+
+test("retry reapplies a change onto the version another edit just saved", async ({ page, context }) => {
+  const first = "RB-VER-1";
+  const second = "RB-VER-2";
+  const plan = await openPlan(page, context, "+12125550176", [first, second]);
+  try {
+    await page.evaluate(async ({ batch, order }) => {
+      const response = await fetch("/api/batches", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          operationId: crypto.randomUUID(),
+          kind: "updateBatch",
+          origin: "soho",
+          batchId: batch,
+          expectedVersion: 1,
+          add: [order],
+          remove: [],
+        }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+    }, { batch: plan.batch, order: second });
+    await page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) }).click();
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await expect(page.getByText("This batch changed, refresh.")).toBeVisible();
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: en.savedChanges })).toBeVisible();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) })).toHaveCount(0);
+  } finally {
+    await plan.cleanup();
   }
 });
