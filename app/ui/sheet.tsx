@@ -2,9 +2,12 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
-type Props = { open: boolean; onClose: () => void; title: string; closeLabel: string; children: ReactNode; hideTitle?: boolean };
+type Props = {
+  open: boolean; onClose: () => void; title: string; closeLabel: string; children: ReactNode;
+  hideTitle?: boolean; hideCancel?: boolean; className?: string;
+};
 
-export function Sheet({ open, onClose, title, closeLabel, children, hideTitle = false }: Props) {
+export function Sheet({ open, onClose, title, closeLabel, children, hideTitle = false, hideCancel = false, className }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useEffect(() => {
@@ -13,7 +16,7 @@ export function Sheet({ open, onClose, title, closeLabel, children, hideTitle = 
     if (!open && element?.open) element.close();
   }, [open]);
 
-  return <dialog ref={dialog} className="sheet" aria-labelledby={heading}
+  return <dialog ref={dialog} className={className ? `sheet ${className}` : "sheet"} aria-labelledby={heading}
     onCancel={event => { event.preventDefault(); onClose(); }}
     onClick={event => {
       if (event.target !== event.currentTarget) return;
@@ -22,6 +25,6 @@ export function Sheet({ open, onClose, title, closeLabel, children, hideTitle = 
     }}>
     <h2 id={heading} className={hideTitle ? "sr-only" : undefined}>{title}</h2>
     {children}
-    <button type="button" className="sheet-cancel" onClick={onClose}>{closeLabel}</button>
+    {!hideCancel && <button type="button" className="sheet-cancel" onClick={onClose}>{closeLabel}</button>}
   </dialog>;
 }

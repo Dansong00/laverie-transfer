@@ -59,21 +59,31 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     const secondaryBox = await secondary.boundingBox();
     expect(secondaryBox).toBeTruthy();
     expect(secondaryBox!.y + secondaryBox!.height).toBeLessThanOrEqual(dockTop);
+    const summaryText = (await summary.innerText()).replace(/\s+/g, " ");
+    expect(summaryText.toLowerCase()).toContain(en.handoffHistory.toLowerCase());
+    expect(summaryText).toMatch(/Step \d+ of 7/);
+    expect(summaryText.toLowerCase()).not.toContain("sent the batch");
     await summary.click();
     await expect(history).toHaveJSProperty("open", true);
-    const openHeader = await history.locator("> summary").evaluate(node => {
-      const slim = node.querySelector(".acc-slim");
-      const full = node.querySelector(".acc-full");
-      if (!slim || !full) return "";
-      if (getComputedStyle(slim).display === "none" || getComputedStyle(full).display !== "none") return "";
-      return (slim.textContent ?? "").replace(/\s+/g, " ").trim();
-    });
-    expect(openHeader).toMatch(/^Step \d+ of 7$/);
     await contrast(page);
 
     await confirmAction(page, en.boardMarkBatchReceived);
-    await page.locator("button.order-row").filter({ hasText: first }).click();
+    const row = page.locator("button.order-row").filter({ hasText: first });
+    await expect(row).toHaveAccessibleName(new RegExp("#" + first));
+    await expect(row).toHaveAccessibleName(new RegExp(first));
+    await row.click();
     const order = page.getByRole("dialog");
+    await expect(order.getByRole("button", { name: en.close, exact: true })).toBeVisible();
+    await expect(order.getByText(t("en", "orderInBatch", { batch }))).toBeVisible();
+    await expect(order.getByRole("button", { name: batch, exact: true })).toHaveCount(0);
+    const visibleNumber = await order.locator(".ocard-num").evaluate(node => {
+      const copy = node.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll(".sr-only").forEach(item => item.remove());
+      return (copy.textContent ?? "").replace(/\s+/g, "");
+    });
+    expect(visibleNumber).toBe(first);
+    await expect(order.locator(".acc-order > summary")).not.toContainText("received the batch");
+    await expect(order.locator(".ocard-last")).toContainText("received the batch");
     await expect(order.getByRole("button", { name: en.boardStartProcessing })).toBeVisible();
     await contrast(page);
     await confirmAction(page, en.boardStartProcessing);
@@ -107,12 +117,14 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     await expect(returned.locator(".exc .ph")).toContainText(t("en", "movedBackTo", { phase: en.phaseReceived }));
     await contrast(page);
     await returned.getByRole("button", { name: en.close }).click();
+    await expect(page.locator("button.order-row").filter({ hasText: first })).toBeFocused();
 
     await confirmAction(page, t("en", "boardStartProcessingMany", { count: 2 }));
     await confirmAction(page, t("en", "boardMarkRemainingReady", { count: 2 }));
     await page.locator("button.order-row").filter({ hasText: first }).click();
     await expect(page.locator(".info-band")).toHaveCount(1);
-    await expect(page.locator(".info-band")).toContainText(t("en", "boardSendReturnOnce", { total: 2, ready: 2 }));
+    await expect(page.locator(".info-band")).toHaveText(t("en", "boardAllReady", { count: 2 }));
+    await expect(page.locator(".info-band")).not.toContainText(en.phaseReady);
     await page.getByRole("button", { name: en.close }).click();
     await page.locator("button.order-row").filter({ hasText: second }).click();
     await expect(page.locator(".info-band")).toHaveCount(0);

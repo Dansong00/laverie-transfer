@@ -6,6 +6,7 @@ import { phaseLabel } from "../../i18n/transfer";
 import type { StoreId } from "../../db/eligible-orders";
 import type { StoreAction, PhaseCorrection } from "../../transfer/commands";
 import { ConfirmSheet } from "../ui/confirm-sheet";
+import { OrderNumber } from "../ui/order-number";
 import { StepBackSheet } from "../ui/stepback-sheet";
 import { Banner } from "../ui/banner";
 import { Toast } from "../ui/toast";
@@ -60,12 +61,12 @@ export function StoreButton({ command, label, outline = false, className = "", p
       disabled={disabled} cancelLabel={t(locale, "cancel")} onClose={() => setOpen(false)}
       onConfirm={() => { if (!disabled) void submit(command); }}>
       {orders && <ul className="cf-list">{orders.map(order => <li key={order.number}>
-        <span className="cf-num">#{order.number}</span>
+        <OrderNumber className="cf-num" value={order.number} />
         <span className="cf-nm"><b>{order.name}</b></span>
         <span className={`badge badge-${order.phase === "ready_for_return" ? "ready" : order.phase.replaceAll("_", "-")}`}>{phaseLabel(locale, order.phase)}</span>
       </li>)}</ul>}
       {!orders && "orderKeys" in command && <ul className="confirm-orders">
-        {command.orderKeys.map(order => <li key={order.orderNumber}>#{order.orderNumber}</li>)}
+        {command.orderKeys.map(order => <li key={order.orderNumber}><OrderNumber value={order.orderNumber} /></li>)}
       </ul>}
     </ConfirmSheet>}
   </>;

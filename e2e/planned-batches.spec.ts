@@ -165,6 +165,12 @@ test("staff can recover a saved plan after a lost response, edit it and release 
     await expect(diff.locator("p")).toHaveText(t("en", "ordersConfirmRemaining", { batch: sentBatch, store: "East Village" }));
     await expect(diff.getByText(en.ordersNoneRemaining)).toBeVisible();
     await expect(diff.locator("del")).toHaveText("#" + numbers[1]);
+    const visibleNumber = await diff.locator("del").evaluate(node => {
+      const copy = node.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll(".sr-only").forEach(item => item.remove());
+      return (copy.textContent ?? "").replace(/\s+/g, "");
+    });
+    expect(visibleNumber).toBe(numbers[1]);
     await diff.getByRole("button", { name: en.ordersConfirmContents }).click();
     await expect(page.getByText(en.alreadySaved, { exact: true })).toBeVisible();
     await expect(page.getByText(t("en", "ordersConfirmedEmpty", { name: "Robin" }))).toBeVisible();

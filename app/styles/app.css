@@ -61,6 +61,11 @@ a.order-row, button.order-row { grid-template-columns: auto minmax(0,1fr) max-co
 .board-batches .row-actions { padding: 0 14px 12px; }
 
 .batch-screen .group-label { margin: 0; padding: 5px 0; }
+.batch-screen .card > .group-label {
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid hsl(var(--divider));
+}
+.batch-screen button.order-row.ord { padding-left: 16px; padding-right: 16px; }
 .batch-screen .order-row { border-inline: 0; border-top: 0; background: transparent; color: inherit; }
 .batch-screen .order-row:last-child { border-bottom: 0; }
 .batch-screen .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

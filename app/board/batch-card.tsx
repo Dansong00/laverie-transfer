@@ -53,7 +53,7 @@ export function BatchCard({ card, store, locale }: { card: Card; store: StoreId;
       </div>
     </div>}
     {card.section === "planned" && origin === store && <Link className="btn btn-outline bt-act" href={href}>
-      {t(locale, "boardReviewSend")}<span aria-hidden="true">›</span>
+      {t(locale, "boardReviewSend")}
     </Link>}
     {card.section === "arriving" && destination === store && <StoreButton outline className="bt-act" label={t(locale, "boardReceive")} command={{ ...command, action: "receive" }} />}
     {card.section === "ready_for_return" && destination === store && !card.contentsChanged && <StoreButton outline className="bt-act" label={t(locale, "boardSendReturn")} command={{ ...command, action: "sendReturn" }} />}
