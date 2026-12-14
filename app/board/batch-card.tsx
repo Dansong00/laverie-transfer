@@ -13,6 +13,11 @@ function slug(phase: string) {
   return phase.replaceAll("_", "-");
 }
 
+function actorTime(locale: Locale, name: string, time: string) {
+  const [before, after = ""] = t(locale, "boardByActor", { name, time: "\u0000" }).split("\u0000");
+  return <>{before}<span className="bt-when">{time}</span>{after}</>;
+}
+
 export function BatchCard({ card, store, locale }: { card: Card; store: StoreId; locale: Locale }) {
   const detailHref = `/board?store=${store}&batch=${encodeURIComponent(card.id)}`;
   const editorHref = `/orders?store=${store}&batch=${encodeURIComponent(card.id)}`;
@@ -33,7 +38,7 @@ export function BatchCard({ card, store, locale }: { card: Card; store: StoreId;
         <span className="bt-chev" aria-hidden="true">›</span>
       </div>
       <p className="bt-line bt-status">
-        {sentLine ? <span><i className="sdot" aria-hidden="true" /><b>{phaseLabel(locale, phase)}</b>{actor ? ` ${t(locale, "boardByActor", { name: actor, time: when })}` : ""}</span> : <>
+        {sentLine ? <span><i className="sdot" aria-hidden="true" /><b>{phaseLabel(locale, phase)}</b>{actor ? <> {actorTime(locale, actor, when)}</> : ""}</span> : <>
           <span><i className="sdot" aria-hidden="true" /><b>{phaseLabel(locale, phase)}</b></span>
           {actor && <span>{t(locale, "boardByActor", { name: actor, time: when })}</span>}
         </>}

@@ -274,7 +274,12 @@ dialog.sheet.sheet-add {
 .sheet-add .sheet-foot { padding-top: 12px; }
 .sheet-add .sheet-foot .btn { min-height: 48px; }
 
-dialog.sheet.sheet-cancel { padding-top: 20px; }
+dialog.sheet.sheet-cancel {
+  padding-top: 20px;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+.bt-when { white-space: nowrap; }
 .rb-keep, .r4-btn-danger {
   display: flex;
   align-items: center;

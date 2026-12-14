@@ -154,7 +154,11 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     }
   }, [picksRaw, known]);
   const conflictVersion = useRef<number | null>(null);
-  const swipe = useSwipeClose(() => setPicker(false));
+  function closePicker() {
+    setRecent(null);
+    setPicker(false);
+  }
+  const swipe = useSwipeClose(closePicker);
   const orderSwipe = useSwipeClose(() => setOpened(null));
   const storagePrefix = `planned-batch:${staffId}:${origin}:`;
 
@@ -177,7 +181,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   useEffect(() => {
     if (!undo) return;
     const timer = window.setTimeout(() => {
-      setRecent(undo.id);
+      setRecent(null);
       setHeld((current) => {
         if (!current.has(undo.id)) return current;
         const next = new Set(current);
@@ -208,7 +212,6 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
 
   function commitToast() {
     if (!undo) return;
-    setRecent(undo.id);
     release(undo.id);
     setUndo(null);
   }
@@ -321,6 +324,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     }
     release(id);
     setUndo(null);
+    setRecent(null);
   }
 
   function toggle(id: string) {
@@ -334,7 +338,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     commitToast();
     const next = byNumber([...members, ...chosen.map((id) => known.get(id)).filter((order): order is PlanOrder => Boolean(order))]);
     setMembers(next);
-    setPicker(false);
+    closePicker();
     rememberPicks([]);
     const resolved = await persist({ add: chosen, remove: [] }, next);
     if (!resolved) rememberPicks(chosen);
@@ -451,7 +455,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
         </div>
       )) : <p className="r4-empty">{t(locale, "noOrdersInBatch")}</p>}
     </div>
-    <button type="button" className="btn btn-outline r4-add" disabled={saving} onClick={() => { commitToast(); setPicker(true); }}>
+    <button type="button" className="btn btn-outline r4-add" disabled={saving} onClick={() => { setRecent(undo?.id ?? null); commitToast(); setPicker(true); }}>
       <PlusIcon />{t(locale, "addOrders")}
     </button>
     <p className="r4-note">
@@ -468,11 +472,11 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       <button type="button" className="btn" disabled={!count || saving} onClick={() => { commitToast(); setConfirming(true); }}>{t(locale, "ordersMarkSent")}</button>
       <p className="btn-hint">{dockHint(locale, count, bags, destinationName)}</p>
     </div>
-    {picker && <Sheet open hideTitle hideCancel className="sheet-add" title={t(locale, "addOrders")} closeLabel={t(locale, "close")} onClose={() => setPicker(false)}>
+    {picker && <Sheet open hideTitle hideCancel className="sheet-add" title={t(locale, "addOrders")} closeLabel={t(locale, "close")} onClose={closePicker}>
       <div className="sheet-grab rb-grab" aria-hidden="true" {...swipe} />
       <div className="r4-sheethead">
         <h2>{t(locale, "addOrders")}</h2>
-        <button type="button" className="r4-icon" aria-label={t(locale, "closeKeepsPicks")} onClick={() => setPicker(false)}><CloseIcon /></button>
+        <button type="button" className="r4-icon" aria-label={t(locale, "closeKeepsPicks")} onClick={closePicker}><CloseIcon /></button>
       </div>
       <p className="r4-sub">{t(locale, "ordersEligibleAt", { store: storeName })} · {visibleEligible.length}</p>
       <div className="sheet-scroll">

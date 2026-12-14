@@ -7,7 +7,7 @@ import { AppHeader } from "../ui/app-header";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { formatLocalDate } from "../../i18n/dates";
+import { dueLabel, formatLocalDate, isOverdue } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import { displayCustomerName } from "../../cents/customer-display";
@@ -175,7 +175,7 @@ async function BatchDetail({ id, store, admin, locale }: {
         <span className="route">{stores[origin]} <span className="arrow">→</span> {destinationName}</span>
         <span>{t(locale, detail.total === 1 ? "boardOneOrder" : "boardManyOrders", { count: detail.total })}</span>
       </p>
-      {section && <p className="lock-line">
+      {section && travel !== "sent" && <p className="lock-line">
         <span className="lock-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>{t(locale, "batchLocked")}</span>
         <span className="lock-why">{t(locale, "batchLockedShort")}</span>
       </p>}
@@ -201,6 +201,8 @@ async function BatchDetail({ id, store, admin, locale }: {
             name={displayCustomerName({ firstName: customerFirstName, lastName: customerLastName, lastInitial: customerLastInitial })}
             origin={stores[origin]} destination={destinationName} batch={id} phase={phase}
             detergent={order.isPersonalDetergent === true}
+            due={phase === "sent" ? dueLabel(locale, order.dueAt) : undefined}
+            overdue={phase === "sent" && isOverdue(order.dueAt ? order.dueAt.toISOString() : null)}
             showReturnHint={orderNumber === firstReady}
             ready={detail.ready} total={detail.total}
             latest={event ? { who: event.who, verb: event.verb, store: event.store } : undefined} latestTime={event?.time}

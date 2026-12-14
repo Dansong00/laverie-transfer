@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createPool } from "../db/client";
 import { t } from "../i18n";
 import { dueLabel } from "../i18n/dates";
@@ -22,8 +22,17 @@ async function overflow(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
 
+async function orderIds(dialog: Locator) {
+  return dialog.locator(".ord-num").evaluateAll(nodes => nodes.map(node => (node.textContent ?? "").replace("#", "").trim()));
+}
+
+async function expectOpaque(dialog: Locator) {
+  const color = await dialog.evaluate(node => getComputedStyle(node).backgroundColor);
+  expect(color).toBe("rgb(255, 255, 255)");
+}
+
 test("planned cards open the editor, rows open or remove, and send confirms onto Sent", async ({ page, context }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const pool = createPool(process.env.DATABASE_URL);
   const staff: string[] = [];
   const kept = "R5-KEEP";
@@ -90,16 +99,38 @@ test("planned cards open the editor, rows open or remove, and send confirms onto
     await page.getByRole("button", { name: en.addOrders, exact: true }).click();
     await expect(toast).toHaveCount(0);
     const add = page.getByRole("dialog", { name: en.addOrders });
-    const ids = await add.locator(".ord-num").evaluateAll(nodes => nodes.map(node => (node.textContent ?? "").replace("#", "").trim()));
+    const ids = await orderIds(add);
     await page.screenshot({ path: "/opt/cursor/artifacts/add-sheet-390.png" });
     expect(ids[0]).toBe(gone);
     expect(ids.slice(1)).toEqual([overdue, today, wedA, wedB, later]);
     await expect(add.locator(".r4-due.is-over")).toHaveText(dueLabel("en", overdueAt));
     await add.getByRole("button", { name: en.closeKeepsPicks }).click();
 
+    await page.getByRole("button", { name: en.addOrders, exact: true }).click();
+    const reopened = page.getByRole("dialog", { name: en.addOrders });
+    const afterClose = await orderIds(reopened);
+    expect(afterClose[0]).toBe(overdue);
+    expect(afterClose).toContain(gone);
+    await reopened.getByRole("button", { name: en.closeKeepsPicks }).click();
+
+    await page.getByRole("button", { name: t("en", "removeFromBatch", { id: kept }) }).click();
+    const expired = page.locator(".rb-toast");
+    await expect(expired).toContainText(kept);
+    await expect(expired).toHaveCount(0, { timeout: 8_000 });
+    await page.getByRole("button", { name: en.addOrders, exact: true }).click();
+    const afterExpiry = page.getByRole("dialog", { name: en.addOrders });
+    const expiredIds = await orderIds(afterExpiry);
+    expect(expiredIds[0]).toBe(overdue);
+    expect(expiredIds).toContain(kept);
+    await afterExpiry.getByRole("button", { name: t("en", "pickOrder", { id: kept }) }).click();
+    await afterExpiry.getByRole("button", { name: en.addOneOrder }).click();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: kept }) })).toBeVisible();
+    await expect(page.getByRole("button", { name: en.ordersMarkSent, exact: true })).toBeEnabled();
+
     await page.getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
     const confirm = page.getByRole("dialog", { name: t("en", "sendAskOne", { store: "East Village" }) });
     await expect(confirm).toContainText(t("en", "sendBody", { batch, orders: "1 order" }));
+    await expectOpaque(confirm);
     await page.screenshot({ path: "/opt/cursor/artifacts/send-confirm-390.png" });
     await page.keyboard.press("Escape");
     await expect(confirm).toBeHidden();
@@ -121,6 +152,11 @@ test("planned cards open the editor, rows open or remove, and send confirms onto
     await page.screenshot({ path: "/opt/cursor/artifacts/board-sent-390.png", fullPage: true });
     await page.goto(`/board?store=soho&batch=${encodeURIComponent(batch)}`);
     await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
+    await expect(page.locator(".lock-line")).toHaveCount(0);
+    const sentRow = page.locator("button.order-row");
+    await expect(sentRow.locator(".r4-due")).toHaveText(en.dueToday);
+    await expect(sentRow.locator(".badge")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: kept }) })).toHaveCount(0);
     await page.screenshot({ path: "/opt/cursor/artifacts/sent-view-390.png", fullPage: true });
     await expect(page.getByRole("heading", { name: en.handoffHistory })).toBeVisible();
     await expect(page.getByRole("button", { name: en.boardMarkBatchReceived })).toHaveCount(0);
@@ -129,6 +165,8 @@ test("planned cards open the editor, rows open or remove, and send confirms onto
 
     await page.goto(`/board?store=east_village&batch=${encodeURIComponent(batch)}`);
     await expect(page.getByRole("button", { name: en.boardMarkBatchReceived })).toBeVisible();
+    await expect(page.locator(".lock-line")).toHaveCount(0);
+    await expect(page.locator("button.order-row .r4-due")).toHaveText(en.dueToday);
 
     await page.goto("/orders?store=soho");
     await page.getByRole("checkbox", { name: "#" + overdue, exact: true }).check();
@@ -162,6 +200,7 @@ test("planned cards open the editor, rows open or remove, and send confirms onto
     await cancel.click();
     const cancelSheet = page.getByRole("dialog", { name: t("en", "cancelBatchAsk", { batch: planned }) });
     await expect(cancelSheet.getByRole("button", { name: en.keepBatch })).toBeVisible();
+    await expectOpaque(cancelSheet);
     await page.screenshot({ path: "/opt/cursor/artifacts/cancel-confirm-390.png" });
     await expect(cancelSheet.getByRole("button", { name: en.yesCancelBatch })).toBeVisible();
     await cancelSheet.getByRole("button", { name: en.keepBatch, exact: true }).click();
@@ -181,10 +220,11 @@ test("planned cards open the editor, rows open or remove, and send confirms onto
 });
 
 test("Spanish edit copy fits at 320px, including Not saved", async ({ page, context }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const pool = createPool(process.env.DATABASE_URL);
   const staff: string[] = [];
   const ticket = "R5-ES";
+  const sentTicket = "R5-ES2";
   try {
     await signIn(context, pool, staff, "+12125550162");
     await pool.query(
@@ -208,8 +248,27 @@ test("Spanish edit copy fits at 320px, including Not saved", async ({ page, cont
     await page.setViewportSize({ width: 320, height: 700 });
     expect(await overflow(page)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: "/opt/cursor/artifacts/edit-es-320.png", fullPage: true });
+    await page.getByRole("button", { name: t("es", "ordersMarkSent"), exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: t("es", "ordersMarkSent"), exact: true }).click();
+    const sent = page.getByRole("region", { name: t("es", "phaseSent") });
+    const when = sent.locator(".bt-when");
+    await expect(when).toBeVisible();
+    expect(await when.evaluate(node => node.getClientRects().length)).toBe(1);
+    expect(await when.innerText()).toMatch(/\u00a0ET$/);
+    await page.screenshot({ path: "/opt/cursor/artifacts/sent-card-es-320.png" });
+
+    await pool.query(
+      `insert into cents_orders
+        (store_id, order_number, status, due_at, source, customer_first_name, customer_last_name, customer_last_initial, created_at, updated_at)
+       values ('soho',$1,'SUBMITTED',$2,'fixture','Ada','Okafor','O',now(),now())`,
+      [sentTicket, dueOn(0)],
+    );
+    await page.goto("/orders?store=soho");
+    await page.getByRole("checkbox", { name: "#" + sentTicket, exact: true }).check();
+    await page.getByRole("button", { name: t("es", "ordersCreatePlan") }).click();
+    await expect(page.getByRole("heading", { name: /En este lote/ })).toBeVisible();
     await page.route("**/api/batches", route => route.abort(), { times: 1 });
-    await page.getByRole("button", { name: t("es", "removeFromBatch", { id: ticket }) }).click();
+    await page.getByRole("button", { name: t("es", "removeFromBatch", { id: sentTicket }) }).click();
     await expect(page.getByText(t("es", "notSaved"))).toBeVisible();
     await expect(page.getByRole("button", { name: t("es", "retrySave"), exact: true })).toBeVisible();
     expect(await overflow(page)).toBeLessThanOrEqual(1);
@@ -223,6 +282,6 @@ test("Spanish edit copy fits at 320px, including Not saved", async ({ page, cont
     expect(stacked).toBe(true);
     expect(await label.evaluate(node => getComputedStyle(node).whiteSpace)).toBe("nowrap");
   } finally {
-    await cleanTransfers(pool, staff, [ticket]);
+    await cleanTransfers(pool, staff, [ticket, sentTicket]);
   }
 });

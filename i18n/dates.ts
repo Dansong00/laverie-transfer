@@ -21,7 +21,7 @@ export function formatLocalDate(locale: Locale, date: Date, timeStyle: "short" |
 }
 
 export function formatEasternTime(locale: Locale, date: Date) {
-  return `${clocks[locale].format(date)} ${t(locale, "easternTime")}`;
+  return `${clocks[locale].format(date)}\u00a0${t(locale, "easternTime")}`;
 }
 
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
