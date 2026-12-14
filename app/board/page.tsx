@@ -12,7 +12,7 @@ import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import { displayCustomerName } from "../../cents/customer-display";
 import { stores, type StoreId } from "../../db/eligible-orders";
-import { boardSections } from "../../db/schema";
+import { boardSectionChoices } from "../../db/schema";
 import { staffLabel } from "../../staff/label";
 import { requestLocale, requestProfile } from "../../staff/request-profile";
 import { getStaffPreferences } from "../../staff/preferences";
@@ -78,21 +78,14 @@ async function boardSnapshot(store: StoreId, staffId: string) {
 
 async function Sections({ store, staffId, locale }: { store: StoreId; staffId: string; locale: Locale }) {
   const { cards, visible, updatedAt } = await boardSnapshot(store, staffId);
-  const sentItems = cards.filter(card => card.section === "sent");
-  const sent = {
-    id: "sent" as const,
-    name: t(locale, "phaseSent"),
-    content: sentItems.length ? <ul className="bt-grid">
-      {sentItems.map(card => <BatchCard key={card.id} card={card} store={store} locale={locale} />)}
-    </ul> : <p className="empty-group r5-none">{t(locale, "boardNothingOnTheWay")}</p>,
-  };
-  const groups = boardSections.flatMap(id => {
+  const groups = boardSectionChoices.map(id => {
     const items = cards.filter(card => card.section === id);
     const content = items.length ? <ul className="bt-grid">
       {items.map(card => <BatchCard key={card.id} card={card} store={store} locale={locale} />)}
-    </ul> : <p className="empty-group">{t(locale, "boardNoBatches")}</p>;
-    const group = { id, name: sectionLabel(locale, id), content };
-    return id === "arriving" ? [sent, group] : [group];
+    </ul> : <p className={id === "sent" ? "empty-group r5-none" : "empty-group"}>
+      {t(locale, id === "sent" ? "boardNothingOnTheWay" : "boardNoBatches")}
+    </p>;
+    return { id, name: sectionLabel(locale, id), content };
   });
   return <SectionFilter groups={groups} visible={visible} staffId={staffId}
     store={store} names={stores} locale={locale} updatedAt={updatedAt} />;
