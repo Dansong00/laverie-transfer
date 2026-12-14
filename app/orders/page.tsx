@@ -3,16 +3,39 @@ import { AppHeader } from "../ui/app-header";
 import { BackButton } from "../ui/back-button";
 import { Toast } from "../ui/toast";
 import { sentBatchesAt, contentsHistory } from "../../transfer/contents";
-import { plannedBatches, plannedMembers } from "../../transfer/planned";
+import { plannedBatches, plannedMemberDetails } from "../../transfer/planned";
+import { BatchEditor, type PlanOrder } from "./batch-editor";
 import { Planner } from "./planner";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { displayCustomerName } from "../../cents/customer-display";
 import { listEligibleOrders, stores } from "../../db/eligible-orders";
-import { formatLocalDate } from "../../i18n/dates";
+import { dueLabel, formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { requestLocale, requestProfile } from "../../staff/request-profile";
+
+function toPlanOrder(locale: Locale, order: {
+  orderNumber: string;
+  dueAt: Date | null;
+  customerFirstName: string | null;
+  customerLastName: string | null;
+  customerLastInitial: string | null;
+  isPersonalDetergent: boolean | null;
+}): PlanOrder {
+  const name = displayCustomerName({
+    firstName: order.customerFirstName,
+    lastName: order.customerLastName,
+    lastInitial: order.customerLastInitial,
+  });
+  return {
+    orderNumber: order.orderNumber,
+    primary: name.primary,
+    secondary: name.secondary,
+    due: dueLabel(locale, order.dueAt),
+    detergent: order.isPersonalDetergent === true,
+  };
+}
 
 function NameLines({ name }: { name: ReturnType<typeof displayCustomerName> }) {
   if (!name.primary && !name.secondary) return null;
@@ -48,10 +71,32 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
   const history = trip ? await contentsHistory(trip.id) : undefined;
   const plan = plans.find((batch) => batch.id === query.batch);
   if (query.batch && !plan) redirect("/orders?store=" + store);
-  const members = plan ? await plannedMembers(plan.id) : [];
+  if (plan) {
+    const destination = store === "soho" ? "east_village" : "soho";
+    const details = await plannedMemberDetails(plan.id);
+    const savedAgain = query.saved === "again" ? t(locale, "alreadySaved") : "";
+    return <>
+      <AppHeader actor={actor} locale={locale} store={store} />
+      <div className={store === "soho" ? "store-soho" : "store-ev"}>
+        <div className="store-band" />
+        {savedAgain && <Toast message={savedAgain} />}
+        <BatchEditor
+          key={`${plan.id}:${plan.version}`}
+          locale={locale}
+          staffId={actor.staffId}
+          origin={store}
+          storeName={stores[store]}
+          destinationName={stores[destination]}
+          plan={plan}
+          members={details.map((order) => toPlanOrder(locale, order))}
+          eligible={orders.map((order) => toPlanOrder(locale, order))}
+        />
+      </div>
+    </>;
+  }
 
   const origin = trip ? (trip.origin === "east_village" ? "east_village" : "soho") : store;
-  const count = trip ? history?.members.filter(member => !member.removedAt).length : plan ? members.length : undefined;
+  const count = trip ? history?.members.filter(member => !member.removedAt).length : undefined;
   const sentMessage = typeof query.sent === "string" ? t(locale, "ordersSentStatus", { batch: query.sent }) : "";
 
   return (
@@ -64,16 +109,15 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
             <BackButton href={`/board?store=${store}${trip ? "&batch=" + encodeURIComponent(trip.id) : ""}`}
               label={t(locale, "batchStoreBoard", { store: stores[store] })} />
           </div>
-          <h1 className="flow-title">{trip?.id ?? plan?.id ?? t(locale, "boardCreateTransfer")}</h1>
+          <h1 className="flow-title">{trip?.id ?? t(locale, "boardCreateTransfer")}</h1>
           <p className="flow-sub">
             {stores[origin]} → {stores[origin === "soho" ? "east_village" : "soho"]}
             {count !== undefined && <> · {t(locale, count === 1 ? "boardOneOrder" : "boardManyOrders", { count })}</>}
-            {plan && <> · {t(locale, "phasePlanned")}</>}
           </p>
           <Toast message={sentMessage || (query.saved === "again" ? t(locale, "alreadySaved") : "")}
             detail={sentMessage && query.saved === "again" ? t(locale, "alreadySaved") : undefined} />
           <Planner
-            key={JSON.stringify([store, plan?.id, plan?.version, trip?.id, trip?.version])}
+            key={JSON.stringify([store, trip?.id, trip?.version])}
             locale={locale}
             trip={
               trip && history
@@ -84,8 +128,6 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
             staffId={actor.staffId}
             origin={store}
             storeName={stores[store]}
-            plan={plan}
-            members={members.map((member) => member.orderNumber)}
           >
             <section className="card orders-card">
               <h2 className="group-label">{t(locale, "ordersEligibleAt", { store: stores[store] })}</h2>
@@ -142,7 +184,6 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
               </ul>
             </section>
           )}
-          {plan && <Link className="orders-link" href={`/orders?store=${store}`}>{t(locale, "ordersPlanAnother")}</Link>}
           <nav className="switch" aria-label={t(locale, "store")}>
             {Object.entries(stores).map(([id, name]) => (
               <Link key={id} href={`/orders?store=${id}`} aria-current={id === store ? "page" : undefined}>{name}</Link>

@@ -1,4 +1,4 @@
-import { confirmAction } from "./transfer-fixtures";
+import { confirmAction, sendPlannedBatch } from "./transfer-fixtures";
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createPool } from "../db/client";
@@ -71,20 +71,27 @@ test("staff can recover a saved plan after a lost response, edit it and release 
     await page.getByRole("button", { name: en.checkPending }).click();
     await expect(page.getByText(en.alreadySaved, { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: /^SOHO-B/ })).toBeVisible();
-    await page.getByRole("checkbox", { name: en.ordersRemove, exact: true }).check();
-    await page.getByLabel(t("en", "ordersReasonForRemoving", { number: numbers[0] })).fill("Keep at SoHo");
-    await page.getByRole("checkbox", { name: "#" + numbers[1] }).check();
-    const firstBatch = await page.getByRole("heading", { name: /^SOHO-B/ }).innerText();
-    await confirmAction(page, en.ordersSaveChanges, t("en", "ordersConfirmSave", { batch: firstBatch }));
-    await expect(page.getByRole("checkbox", { name: "#" + numbers[0] })).toBeVisible();
-    await expect(page.getByRole("checkbox", { name: "#" + numbers[1] })).toHaveCount(0);
-    await confirmAction(page, en.ordersCancelBatch, t("en", "ordersConfirmCancel", { batch: firstBatch }));
+    const firstBatch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
+    await page.getByRole("button", { name: t("en", "removeFromBatch", { id: numbers[0] }) }).click();
+    await expect(page.locator(".rb-toast")).toContainText(numbers[0]);
+    await expect(page.getByText(t("en", "eligibleOne", { count: 1, store: "SoHo" }))).toBeVisible();
+    await page.getByRole("button", { name: en.addOrders, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: en.addOrders });
+    await sheet.getByRole("button", { name: t("en", "pickOrder", { id: numbers[1] }) }).click();
+    await sheet.getByRole("button", { name: en.addOneOrder }).click();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: numbers[1] }) })).toBeVisible();
+    await page.getByRole("button", { name: en.ordersCancelBatch, exact: true }).click();
+    const cancel = page.getByRole("dialog", { name: t("en", "cancelBatchAsk", { batch: firstBatch }) });
+    await cancel.getByRole("button", { name: en.keepBatch, exact: true }).click();
+    await expect(cancel).toBeHidden();
+    await page.getByRole("button", { name: en.ordersCancelBatch, exact: true }).click();
+    await page.getByRole("button", { name: en.yesCancelBatch, exact: true }).click();
     await expect(page.getByRole("checkbox", { name: "#" + numbers[1] })).toBeVisible();
     expect(
       (
         await pool.query("select kind from operations where staff_id=$1 order by created_at", [staff])
       ).rows.map((r) => r.kind),
-    ).toEqual(["createBatch", "updateBatch", "deleteBatch"]);
+    ).toEqual(["createBatch", "updateBatch", "updateBatch", "deleteBatch"]);
     await page.getByRole("checkbox", { name: "#" + numbers[1] }).check();
     await page.getByRole("button", { name: en.ordersCreatePlan }).click();
     await expect(page.getByRole("heading", { name: /^SOHO-B/ })).toBeVisible();
@@ -107,7 +114,7 @@ test("staff can recover a saved plan after a lost response, edit it and release 
       },
       { times: 1 },
     );
-    await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendOne", { batch: await page.getByRole("heading", { name: /^SOHO-B/ }).innerText() }));
+    await sendPlannedBatch(page, en.ordersMarkSent);
     await expect(page.getByText(en.retryToCheck)).toBeVisible();
     expect(await pendingKeys()).toHaveLength(1);
     const statusCheck = page.waitForRequest((req) => req.url().endsWith("/api/batches?check=1"));

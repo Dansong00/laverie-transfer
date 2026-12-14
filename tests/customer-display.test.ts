@@ -26,10 +26,10 @@ test("customerName keeps the full last name and a derived initial", () => {
 
 test("did not travel is not described as a move-back", () => {
   const missed = latestEvent("en", handoff("correctSentMembership", "sent", "did_not_travel"), "soho", "east_village");
-  expect(missed.line).toBe("Nia M. · SoHo Did not travel");
-  expect(missed.verb).not.toContain("moved back");
+  expect(missed.line).toBe("Nia M Did not travel at SoHo");
+  expect(missed.verb).not.toContain("moved");
   const plain = latestEvent("en", handoff("stepBackOrder", "processing", "received"), "soho", "east_village");
-  expect(plain.line).toBe("Nia M. · East Village moved back to Received");
+  expect(plain.line).toBe("Nia M moved it back to Received at East Village");
   expect(plain.line.endsWith(" ·")).toBe(false);
 });
 
@@ -47,10 +47,10 @@ test("a hyphenated last name does not break inside the word", () => {
   expect(customerAccessibleLabel("2431", name)).toBe("#2431 Okonkwo-Hargreaves, Ife");
 });
 
-test("legacy rows keep First L. as the large label", () => {
+test("legacy rows keep First L as the large label", () => {
   const name = displayCustomerName({ firstName: "June", lastName: null, lastInitial: "S" });
-  expect(name).toEqual({ primary: "June\u00A0S.", secondary: "" });
-  expect(customerAccessibleLabel("2445", name)).toBe("#2445 June S.");
+  expect(name).toEqual({ primary: "June\u00A0S", secondary: "" });
+  expect(customerAccessibleLabel("2445", name)).toBe("#2445 June S");
 });
 
 test("first name only, last name only, and neither stay free of stray punctuation", () => {

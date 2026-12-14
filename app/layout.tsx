@@ -8,6 +8,7 @@ import "./styles/components.css";
 import "./styles/e2e.css";
 import "./styles/app.css";
 import "./styles/proposal.css";
+import "./styles/plan-b.css";
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#FAFAF9" };
 

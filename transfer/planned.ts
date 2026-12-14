@@ -70,6 +70,25 @@ export async function plannedMembers(batchId: string) {
     .orderBy(asc(batchOrders.orderNumber));
 }
 
+export async function plannedMemberDetails(batchId: string) {
+  return getDb()
+    .select({
+      orderNumber: batchOrders.orderNumber,
+      dueAt: centsOrders.dueAt,
+      customerFirstName: centsOrders.customerFirstName,
+      customerLastName: centsOrders.customerLastName,
+      customerLastInitial: centsOrders.customerLastInitial,
+      isPersonalDetergent: centsOrders.isPersonalDetergent,
+    })
+    .from(batchOrders)
+    .innerJoin(
+      centsOrders,
+      and(eq(batchOrders.storeId, centsOrders.storeId), eq(batchOrders.orderNumber, centsOrders.orderNumber)),
+    )
+    .where(retained(batchId))
+    .orderBy(asc(batchOrders.orderNumber));
+}
+
 async function addOrders(tx: Tx, id: string, origin: StoreId, numbers: string[], operationId: string) {
   if (!numbers.length) return;
   const requested = inArray(centsOrders.orderNumber, numbers);

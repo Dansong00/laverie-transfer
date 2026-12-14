@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool } from "../db/client";
 import { t } from "../i18n";
-import { cleanTransfers, confirmAction, signIn } from "./transfer-fixtures";
+import { cleanTransfers, sendPlannedBatch, signIn } from "./transfer-fixtures";
 
 async function contrast(page: Page) {
   const results = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
@@ -63,7 +63,7 @@ for (const width of [320, 390, 1024]) {
       await noHorizontalScroll(page);
       await page.getByRole("button", { name: t("en", "ordersCreatePlan") }).click();
       const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
-      await confirmAction(page, t("en", "ordersMarkSent"), t("en", "ordersConfirmSendOne", { batch }));
+      await sendPlannedBatch(page, t("en", "ordersMarkSent"));
       await expect(page.getByText(t("en", "ordersSentStatus", { batch }))).toBeVisible();
       await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
       await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();

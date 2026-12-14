@@ -14,14 +14,18 @@ import { ConfirmSheet } from "./confirm-sheet";
 
 type Props = {
   locale: Locale; number: string; name: CustomerDisplay; batch: string; origin: string; destination: string;
-  phase: string; detergent: boolean; bags?: number;
+  phase: string; detergent: boolean; bags?: number; due?: string;
   showReturnHint: boolean; ready: number; total: number;
-  latest?: string; latestTime?: string;
+  latest?: { who: string; verb: string; store: string }; latestTime?: string;
   advance?: StoreAction; back?: Omit<Extract<PhaseCorrection, { kind: "stepBackOrder" }>, "reason">; children: ReactNode;
 };
 
 function Dots() {
   return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="19" cy="12" r="2.2" /></svg>;
+}
+
+function RowChevron() {
+  return <svg className="row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
 }
 
 function CloseIcon() {
@@ -49,7 +53,7 @@ function useSwipeClose(onClose: () => void, enabled: boolean) {
   return { onPointerDown, onPointerUp, onPointerCancel };
 }
 
-export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, showReturnHint, ready, total, latest, latestTime, advance, back, children }: Props) {
+export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, due, showReturnHint, ready, total, latest, latestTime, advance, back, children }: Props) {
   const [view, setView] = useState<"closed" | "order" | "advance" | "back">("closed");
   const [menu, setMenu] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
@@ -86,10 +90,10 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
         </span>
       </span>
       <span className="ord-sub">
-        <span className={`badge badge-${badge}`}>{phaseLabel(locale, phase)}</span>
+        {due ? <span className="r4-due">{due}</span> : <span className={`badge badge-${badge}`}>{phaseLabel(locale, phase)}</span>}
         {detergent && <span className="badge badge-hold">{t(locale, "personalDetergent")}</span>}
       </span>
-      <span className="chev" aria-hidden="true">›</span>
+      <span className="chev" aria-hidden="true"><RowChevron /></span>
     </button>
     {view === "order" && <Sheet open hideTitle hideCancel className="sheet-order" title={title} onClose={close} closeLabel={t(locale, "close")}>
       <header className="sheet-head" {...swipe}>
@@ -119,7 +123,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
         <dl className="ocard-facts">
           <div className="fact"><dt>{t(locale, "route")}</dt><dd>{origin} → {destination}</dd></div>
         </dl>
-        {latest && <div className="ocard-last"><span className="av" aria-hidden="true">{latest.slice(0, 1)}</span><div><b>{latest}</b>{latestTime && <small>{latestTime}</small>}</div></div>}
+        {latest && <div className="ocard-last"><span className="av" aria-hidden="true">{latest.who.slice(0, 1)}</span><div><b>{latest.who}</b> {latest.verb} {t(locale, "atStore", { store: latest.store })}{latestTime && <small>{latestTime}</small>}</div></div>}
         <div className="ocard-next">
           {showReturnHint && <p className="info-band">{returnPanelCopy(locale, ready, total)}</p>}
           {advance && <div className="act-row">
