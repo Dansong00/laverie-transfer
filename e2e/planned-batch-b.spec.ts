@@ -349,15 +349,50 @@ test("undo after a lost removal is not undone by retry", async ({ page, context 
     const toast = page.locator(".rb-toast");
     await expect(toast).toContainText(first);
     await toast.getByRole("button", { name: en.undo, exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: en.savedChanges })).toBeVisible();
     await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) })).toBeVisible();
-    const retry = page.getByRole("button", { name: en.retrySave, exact: true });
-    if (await retry.isVisible()) await retry.click();
-    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) })).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: en.checkPending, exact: true })).toHaveCount(0);
     const kept = await plan.pool.query(
       "select order_number from batch_orders where batch_id=$1 and active and removed_at is null",
       [plan.batch],
     );
     expect(kept.rows.map((row) => row.order_number)).toContain(first);
+  } finally {
+    await page.unroute("**/api/batches");
+    await plan.cleanup();
+  }
+});
+
+test("a recovered undo stays on the batch that lost the removal", async ({ page, context }) => {
+  const first = "RB-Y-1";
+  const second = "RB-Y-2";
+  const plan = await openPlan(page, context, "+12125550178", [first, second]);
+  try {
+    await page.goto("/orders?store=soho");
+    await page.getByRole("checkbox", { name: "#" + second, exact: true }).check();
+    await page.getByRole("button", { name: en.ordersCreatePlan }).click();
+    const other = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
+    expect(other).not.toBe(plan.batch);
+    await page.goto(`/orders?store=soho&batch=${encodeURIComponent(plan.batch)}`);
+    await expect(page.getByRole("heading", { name: plan.batch, exact: true })).toBeVisible();
+    await page.route("**/api/batches", async (route) => {
+      const result = await route.fetch();
+      expect(result.status()).toBe(200);
+      await route.abort();
+    }, { times: 1 });
+    await page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) }).click();
+    await expect(page.getByText(en.retryToCheck)).toBeVisible();
+    const stored = await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((item) => item.startsWith("planned-batch:"));
+      return key ? { key, body: localStorage.getItem(key) } : null;
+    });
+    if (!stored?.key || !stored.body?.includes(`"batchId":"${plan.batch}"`)) throw new Error("stored removal missing");
+    await page.goto(`/orders?store=soho&batch=${encodeURIComponent(other)}`);
+    await expect(page.getByRole("heading", { name: other, exact: true })).toBeVisible();
+    await expect(page.getByText(en.previousUnconfirmed)).toBeVisible();
+    await expect(page.locator(".rb-toast")).toHaveCount(0);
+    expect(await page.evaluate((key) => localStorage.getItem(key), stored.key)).toBe(stored.body);
   } finally {
     await page.unroute("**/api/batches");
     await plan.cleanup();

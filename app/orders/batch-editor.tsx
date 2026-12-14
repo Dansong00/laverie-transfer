@@ -28,6 +28,25 @@ function picksKey(staffId: string, batchId: string) {
   return `planned-picks:${staffId}:${batchId}`;
 }
 
+function readStoredUpdate(prefix: string, batchId: string) {
+  let keys: string[] = [];
+  try { keys = Object.keys(localStorage); } catch { return null; }
+  for (const key of keys) {
+    if (!key.startsWith(prefix)) continue;
+    try {
+      const raw = localStorage.getItem(key);
+      const body = raw ? JSON.parse(raw) as { kind?: unknown; batchId?: unknown; add?: unknown; remove?: unknown } : null;
+      if (!body || body.kind !== "updateBatch" || body.batchId !== batchId) continue;
+      const add = Array.isArray(body.add) ? body.add.filter((id): id is string => typeof id === "string") : [];
+      const remove = Array.isArray(body.remove)
+        ? body.remove.filter((item): item is { orderNumber: string } => Boolean(item) && typeof item === "object" && typeof (item as { orderNumber?: unknown }).orderNumber === "string")
+        : [];
+      return { key, raw, add, remove };
+    } catch { /* A damaged saved operation is left for the normal recovery banner. */ }
+  }
+  return null;
+}
+
 const pickListeners = new Set<() => void>();
 
 function writePicks(key: string, ids: string[]) {
@@ -129,28 +148,23 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   }, [picksRaw, known]);
   const conflictVersion = useRef<number | null>(null);
   const swipe = useSwipeClose(() => setPicker(false));
-  const recoveredRemoval = useRef(false);
+  const storagePrefix = `planned-batch:${staffId}:${origin}:`;
 
   useEffect(() => {
+    let active = true;
     const timer = window.setTimeout(() => {
-      if (recoveredRemoval.current) return;
-      recoveredRemoval.current = true;
-      const prefix = `planned-batch:${staffId}:${origin}:`;
-      const key = Object.keys(localStorage).find((item) => item.startsWith(prefix));
-      let removedId = "";
-      try {
-        const parsed = JSON.parse(key ? localStorage.getItem(key) || "" : "") as { kind?: string; add?: unknown; remove?: { orderNumber?: string }[] };
-        if (parsed?.kind === "updateBatch" && Array.isArray(parsed.add) && parsed.add.length === 0 && parsed.remove?.length === 1 && parsed.remove[0]?.orderNumber)
-          removedId = parsed.remove[0].orderNumber;
-      } catch { /* A damaged saved operation is left for the normal recovery banner. */ }
-      if (!removedId) return;
-      const id = removedId;
-      if (initialMembers.some((order) => order.orderNumber === id) || !known.has(id)) return;
-      setHeld((current) => new Set(current).add(id));
-      setUndo({ id, until: Date.now() + undoMs });
+      if (!active) return;
+      const stored = readStoredUpdate(storagePrefix, plan.id);
+      const id = stored && stored.add.length === 0 && stored.remove.length === 1 ? stored.remove[0].orderNumber : "";
+      if (!id || initialMembers.some((order) => order.orderNumber === id) || !known.has(id)) return;
+      setHeld((current) => current.has(id) ? current : new Set(current).add(id));
+      setUndo((current) => current?.id === id ? current : { id, until: Date.now() + undoMs });
     }, 0);
-    return () => window.clearTimeout(timer);
-  }, [initialMembers, known, origin, staffId]);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [initialMembers, known, plan.id, storagePrefix]);
 
   useEffect(() => {
     if (!undo) return;
@@ -187,9 +201,8 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     writePicks(storedPicks, ids);
   }
 
-  function outstandingKey() {
-    const prefix = `planned-batch:${staffId}:${origin}:`;
-    return Object.keys(localStorage).find((item) => item.startsWith(prefix)) ?? null;
+  function thisBatchUpdate() {
+    return readStoredUpdate(storagePrefix, plan.id);
   }
 
   function membershipFrom(rows: PlannedMemberResult[] | undefined, fallback: PlanOrder[]) {
@@ -210,22 +223,6 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
         detergent: row.isPersonalDetergent === true,
       };
     }));
-  }
-
-  function outstandingUpdate() {
-    const key = outstandingKey();
-    if (!key) return null;
-    try {
-      const body = JSON.parse(localStorage.getItem(key) || "");
-      if (!body || body.kind !== "updateBatch") return null;
-      const add = Array.isArray(body.add) ? body.add.filter((id: unknown): id is string => typeof id === "string") : [];
-      const remove = Array.isArray(body.remove)
-        ? body.remove.filter((item: { orderNumber?: unknown }) => item && typeof item.orderNumber === "string")
-        : [];
-      return { add, remove: remove as { orderNumber: string }[] };
-    } catch {
-      return null;
-    }
   }
 
   function applyMembership(base: PlanOrder[], change: { add: string[]; remove: { orderNumber: string }[] }) {
@@ -281,12 +278,10 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   }
 
   function discardStoredRemoval(id: string) {
-    const key = outstandingKey();
-    const stored = outstandingUpdate();
-    if (!key || !stored || stored.add.length || !stored.remove.some((item) => item.orderNumber === id)) return null;
-    const body = localStorage.getItem(key);
-    localStorage.removeItem(key);
-    return { key, body };
+    const stored = thisBatchUpdate();
+    if (!stored || stored.add.length || !stored.remove.some((item) => item.orderNumber === id)) return null;
+    localStorage.removeItem(stored.key);
+    return { key: stored.key, body: stored.raw };
   }
 
   async function undoRemove() {
@@ -341,7 +336,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   async function retry() {
     if (shown === "saving") return;
     if (uncertain) {
-      const stored = outstandingUpdate();
+      const stored = thisBatchUpdate();
       setSave("saving");
       const outcome = await submit(undefined, false, Boolean(stored));
       if (!outcome.ok) {
