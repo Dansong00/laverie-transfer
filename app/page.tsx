@@ -1,9 +1,11 @@
 import { AppHeader } from "./ui/app-header";
 import { BackButton } from "./ui/back-button";
 import Image from "next/image";
+import { cookies } from "next/headers";
 import { stores } from "../db/stores";
 import { t } from "../i18n";
 import { Suspense } from "react";
+import { boardCookie, boardStore } from "../staff/board-home";
 import { staffLabel } from "../staff/label";
 import { requestLocale, requestProfile } from "../staff/request-profile";
 import { saveLanguage } from "./sign-in-actions";
@@ -24,10 +26,11 @@ async function StaffAccess() {
       <SignIn locale={locale} />
     </main>
   </>;
+  const home = boardStore((await cookies()).get(boardCookie)?.value);
   return <>
-    <AppHeader actor={actor} locale={locale} />
+    <AppHeader actor={actor} locale={locale} store={home} />
     <main className="e2e-body profile-page">
-      <div className="back-row"><BackButton href="/board" label={t(locale, "batchStoreBoard", { store: stores.soho })} /></div>
+      <div className="back-row"><BackButton href={`/board?store=${home}`} label={t(locale, "batchStoreBoard", { store: stores[home] })} /></div>
       <h1 className="flow-title">{t(locale, "profile")}</h1>
       <p className="flow-sub">{t(locale, "profileNote")}</p>
       <div className="card profile-card">

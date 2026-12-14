@@ -72,10 +72,9 @@ test("Spanish stays on the board, batch detail, and profile after reload and a n
     await expect.poll(() => readFile(inbox, "utf8").catch(() => "")).toMatch(/^\d{6}$/);
     await signedOut.getByLabel(t("en", "signInOneTimeCode")).fill(await readFile(inbox, "utf8"));
     await signedOut.getByRole("button", { name: t("en", "signInContinue") }).click();
-    await expect(signedOut.getByRole("heading", { name: t("es", "profile"), exact: true })).toBeVisible();
-    await expect(signedOut.locator("html")).toHaveAttribute("lang", "es");
-    await signedOut.goto("/board?store=soho");
+    await expect(signedOut).toHaveURL(/\/board\?store=soho$/);
     await expect(signedOut.getByRole("heading", { name: t("es", "board"), exact: true })).toBeVisible();
+    await expect(signedOut.locator("html")).toHaveAttribute("lang", "es");
     await expect(signedOut.locator(".updated")).toHaveText(/^Actualizado/);
     await signedOut.getByRole("link", { name: batch, exact: true }).click();
     await expect(signedOut.getByRole("heading", { name: /En este lote/ })).toBeVisible();

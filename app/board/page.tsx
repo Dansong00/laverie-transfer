@@ -20,6 +20,7 @@ import { getBatch, listBatchesForStore, type Section } from "../../transfer/boar
 import { BatchCard } from "./batch-card";
 import { BoardChanges, TravelCorrection, StoreButton } from "./store-actions";
 import { BoardRefresh, SectionFilter } from "./controls";
+import { RememberBoard } from "./remember-board";
 
 function sectionLabel(locale: Locale, section: Section) {
   switch (section) {
@@ -52,6 +53,7 @@ async function Board({ searchParams, locale }: PageProps<"/board"> & { locale: L
   if (query.batch && typeof query.batch !== "string") notFound();
   return (
     <>
+      <RememberBoard store={store} />
       <AppHeader actor={actor} locale={locale} store={store} />
       <main className={`${query.batch ? "e2e-page batch-screen" : "board-list"} ${store === "soho" ? "store-soho" : "store-ev"}`}
         data-screen={query.batch ? "batch-detail" : undefined}>

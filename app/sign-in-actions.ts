@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType, unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 import { t, localeCookie } from "../i18n";
+import { boardCookie, boardHome } from "../staff/board-home";
 import { signInClientIp } from "../staff/client-ip";
 import { updateStaffLocale } from "../staff/preferences";
 import { BatchError } from "../transfer/commands";
@@ -32,8 +33,9 @@ export async function verifyCode(phone: string, code: string) {
     const options = { httpOnly: true, secure: true, sameSite: "lax", path: "/", expires: result.expiresAt } as const;
     jar.set(sessionCookie, result.token, options);
     jar.set(localeCookie, result.locale, options);
-    return null;
-  } catch {
+    redirect(boardHome(jar.get(boardCookie)?.value), RedirectType.replace);
+  } catch (error) {
+    unstable_rethrow(error);
     return t("en", "signInUnavailable");
   }
 }

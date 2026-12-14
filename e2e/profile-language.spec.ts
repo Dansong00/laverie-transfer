@@ -38,7 +38,8 @@ test("staff can save Spanish, see it on first render, and restore it on a fresh 
     await expect.poll(() => readFile(inbox, "utf8").catch(() => "")).toMatch(/^\d{6}$/);
     await signedOut.getByLabel("One-time code").fill(await readFile(inbox, "utf8"));
     await signedOut.getByRole("button", { name: "Continue" }).click();
-    await expect(signedOut.getByRole("heading", { name: es.profile })).toBeVisible();
+    await expect(signedOut).toHaveURL(/\/board\?store=soho$/);
+    await expect(signedOut.getByRole("heading", { name: es.board, exact: true })).toBeVisible();
     await expect(signedOut.locator("html")).toHaveAttribute("lang", "es");
     expect((await fresh.cookies()).find(cookie => cookie.name === "laverie_locale")?.value).toBe("es");
   } finally {
