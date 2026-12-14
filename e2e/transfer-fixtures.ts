@@ -117,6 +117,8 @@ export async function sendPlannedBatch(page: Page, label: string) {
   if ("status" in result && result.status >= 400 && (result.status !== 409 || !result.action)) {
     throw new Error(`send batch failed: ${result.status}${result.action ? ` (${result.action})` : ""}`);
   }
+  // The client navigates after the response. Wait so the next goto is not interrupted.
+  if ("status" in result && result.status < 400) await page.waitForURL(/[?&]sent=/);
 }
 
 export async function confirmAction(page: Page, label: string, prompt?: string, scope: Page | Locator = page) {
