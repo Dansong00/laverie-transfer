@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { StoreId } from "../../db/eligible-orders";
+import { stores, type StoreId } from "../../db/stores";
 import { formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
@@ -117,7 +117,7 @@ export function ContentsForm({
           onClick={() => {
             const prompt = t(locale, "ordersConfirmRemaining", {
               batch: trip.id,
-              store: store === "soho" ? "SoHo" : "East Village",
+              store: stores[store],
             });
             confirm({
               title: t(locale, "ordersConfirmContents"), prompt,

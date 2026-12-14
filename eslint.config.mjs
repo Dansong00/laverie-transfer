@@ -80,6 +80,38 @@ const laverie = {
         };
       },
     },
+    "use-store-name": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          useStoreName:
+            "Use stores.soho or stores.east_village from db/stores so a store's display name stays in one place.",
+        },
+      },
+      create(context) {
+        const filename = context.filename.replaceAll("\\", "/");
+        if (!filename.includes("/app/")) return {};
+        function report(node, value) {
+          if (value === "SoHo" || value === "East Village") {
+            context.report({ node, messageId: "useStoreName" });
+          }
+        }
+        return {
+          Literal(node) {
+            if (typeof node.value === "string") report(node, node.value);
+          },
+          TemplateLiteral(node) {
+            if (node.expressions.length === 0 && node.quasis.length === 1) {
+              report(node, node.quasis[0].value.cooked);
+            }
+          },
+          JSXText(node) {
+            report(node, node.value.trim());
+          },
+        };
+      },
+    },
     "require-same-origin-json": {
       meta: {
         type: "problem",
@@ -118,6 +150,7 @@ const eslintConfig = defineConfig([
     rules: {
       "laverie/use-load-local-env": "error",
       "laverie/use-create-pool": "error",
+      "laverie/use-store-name": "error",
       "laverie/require-same-origin-json": "error",
     },
   },

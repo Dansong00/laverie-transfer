@@ -1,9 +1,9 @@
 import { and, asc, eq, isNull, notExists, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import { batchOrders, centsOrders, handoffs } from "./schema";
+import type { StoreId } from "./stores";
 
-export const stores = { soho: "SoHo", east_village: "East Village" } as const;
-export type StoreId = keyof typeof stores;
+export { stores, type StoreId } from "./stores";
 
 export function eligibleAt(store: StoreId, db: Pick<ReturnType<typeof getDb>, "select">) {
   const membership = db.select({ id: batchOrders.id }).from(batchOrders).where(and(
