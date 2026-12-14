@@ -48,8 +48,18 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     expect(box!.y + box!.height).toBeLessThanOrEqual(844);
     expect(await receive.evaluate(node => Number.parseFloat(getComputedStyle(node).minHeight))).toBeGreaterThanOrEqual(56);
 
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const history = page.locator("details.acc");
-    await history.locator("> summary").click();
+    const summary = history.locator("> summary");
+    const summaryBox = await summary.boundingBox();
+    const dockTop = (await dock.boundingBox())!.y;
+    expect(summaryBox).toBeTruthy();
+    expect(summaryBox!.y + summaryBox!.height).toBeLessThanOrEqual(dockTop);
+    const secondary = page.locator(".secondary-actions").getByRole("link").last();
+    const secondaryBox = await secondary.boundingBox();
+    expect(secondaryBox).toBeTruthy();
+    expect(secondaryBox!.y + secondaryBox!.height).toBeLessThanOrEqual(dockTop);
+    await summary.click();
     await expect(history).toHaveJSProperty("open", true);
     const openHeader = await history.locator("> summary").evaluate(node => {
       const slim = node.querySelector(".acc-slim");

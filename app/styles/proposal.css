@@ -248,11 +248,17 @@ button.order-row.ord {
 }
 .has-dock,
 .orders-screen:has(.dock-pin) { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
+/* e2e.css gives every batch body 16px of bottom padding, which beats .has-dock.
+   Repeat the dock clearance so the last rows scroll clear of the pinned action. */
+.e2e-page[data-screen^="batch-"] .e2e-body.has-dock {
+  padding-bottom: calc(140px + env(safe-area-inset-bottom));
+}
 .dock-btn { width: 100%; min-height: 56px; }
 @media (min-width: 760px) {
   .app-shell:has(.orders-screen) .dock-pin { width: min(100vw, 980px); }
 }
-.batch-screen { scroll-padding-bottom: 140px; }
+html:has(.dock-pin),
+.batch-screen { scroll-padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
 .btn-hint { margin: 0; text-align: center; color: #4a4a4a; font-size: 14px; font-weight: 600; }
 .secondary-actions { margin-top: 12px; }
 
