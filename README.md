@@ -41,9 +41,9 @@ A healthy database looks like this:
   "ok": true,
   "database": "up",
   "migrationVersion": {
-    "id": 6,
-    "hash": "<sha256 of drizzle/0005_planned_batch_changes.sql>",
-    "createdAt": "<journal timestamp of that migration>"
+    "id": "<count of entries in drizzle/meta/_journal.json>",
+    "hash": "<sha256 of the last migration named in drizzle/meta/_journal.json>",
+    "createdAt": "<when timestamp of that journal entry>"
   }
 }
 ```
