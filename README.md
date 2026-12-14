@@ -76,7 +76,7 @@ Open **Transfer board** from the staff profile. Planned batches appear at their 
 
 Staff at the destination store choose **Mark return sent** once every retained order is ready and any changed contents have been confirmed. When the orders arrive back at the store that originated the batch, staff there choose **Acknowledge return**. This applies to batches originating at either SoHo or East Village. Completing an order in Cents leaves the batch awaiting acknowledgment. Both boards show the batch under **Recently returned** for seven days from acknowledgment. Its batch detail link continues to show the orders and handoff history afterward.
 
-**Board sections** saves the selected sections for the signed-in staff member across stores and devices. All seven sections start visible.
+**Board sections** saves the selected sections for the signed-in staff member across stores and devices. All eight sections start visible, including Sent. A choice saved before Sent could be hidden still shows Sent until that person saves again with Sent unchecked.
 
 At the destination, use **Mark received** on an arriving batch. Open the batch to start processing received orders and mark processing orders ready, individually or together. A bulk change advances the batch version once and records one handoff per selected order. The destination must record receipt before confirming corrected contents, even when no orders remain.
 

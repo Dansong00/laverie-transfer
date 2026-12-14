@@ -37,16 +37,18 @@ test("planned batch direction B: create, add, remove, undo, retry, cancel, and s
     await expect(page.getByRole("status").filter({ hasText: en.savedChanges })).toBeVisible();
     await page.screenshot({ path: `${shots}/390-edit.png` });
 
-    await page.goto(`/board?store=soho&batch=${encodeURIComponent(batch)}`);
-    await expect(page.locator(".plan-screen .prog")).toHaveCount(0);
-    await expect(page.getByText(en.boardNoHandoffs)).toBeVisible();
-    await expect(page.getByRole("button", { name: /Due today/ })).toBeVisible();
+    await page.goto("/board?store=soho");
+    const card = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: batch, exact: true }) });
+    await expect(card.getByRole("link", { name: en.boardEditPlan, exact: true })).toBeVisible();
+    await card.getByRole("link", { name: batch, exact: true }).click();
+    await expect(page).toHaveURL(/\/orders\?store=soho&batch=/);
+    await expect(page.getByText(en.dueToday)).toBeVisible();
+    await expect(page.locator(".plan-edit .prog")).toHaveCount(0);
     await page.screenshot({ path: `${shots}/390-detail.png` });
     await page.setViewportSize({ width: 320, height: 700 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: `${shots}/320-detail.png` });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("link", { name: en.boardEditPlan, exact: true }).click();
 
     const add = page.getByRole("dialog", { name: en.addOrders });
     await page.getByRole("button", { name: en.addOrders, exact: true }).click();
@@ -238,8 +240,8 @@ test("closed picks survive back, and swiping the grabber keeps them", async ({ p
     await page.mouse.up();
     await expect(sheet).toBeHidden();
     await expect(page.getByText(t("en", "pickedOne", { count: 1 }))).toBeVisible();
-    await page.getByRole("link", { name: plan.batch, exact: true }).click();
-    await expect(page.getByRole("heading", { name: plan.batch, exact: true })).toBeVisible();
+    await page.getByRole("link", { name: t("en", "boardBackToStore", { store: "SoHo" }), exact: true }).click();
+    await expect(page).toHaveURL(/\/board\?store=soho$/);
     await page.getByRole("link", { name: en.boardEditPlan, exact: true }).click();
     await expect(page.getByText(t("en", "pickedOne", { count: 1 }))).toBeVisible();
   } finally {
@@ -260,7 +262,7 @@ test("leaving during a save can finish it later, and a stale version retries on 
     await page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) }).click();
     await expect(page.getByText(en.retryToCheck)).toBeVisible();
     expect(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("planned-batch:")))).toBe(true);
-    await page.getByRole("link", { name: plan.batch, exact: true }).click();
+    await page.getByRole("link", { name: t("en", "boardBackToStore", { store: "SoHo" }), exact: true }).click();
     await expect(page).toHaveURL(/\/board/);
     await page.getByRole("link", { name: en.boardEditPlan, exact: true }).click();
     await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();

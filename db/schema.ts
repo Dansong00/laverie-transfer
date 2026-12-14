@@ -30,6 +30,22 @@ export const boardSections = [
   "recently_returned",
 ] as const;
 
+// Filter and validation order. Sent is choosable, but it stays out of
+// boardSections so the column default matches the migrated text[] and
+// existing rows do not need a migration.
+export const boardSectionChoices = [
+  "planned",
+  "sent",
+  "arriving",
+  "received",
+  "processing",
+  "ready_for_return",
+  "returning",
+  "recently_returned",
+] as const;
+
+export type BoardSectionChoice = (typeof boardSectionChoices)[number];
+
 const boardSectionsDefault = sql.raw(
   `ARRAY[${boardSections.map((section) => `'${section}'`).join(",")}]::text[]`,
 );

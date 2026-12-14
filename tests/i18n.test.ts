@@ -42,8 +42,8 @@ test("eastern timestamps use the translated zone label", () => {
   const clock = (language: string) => new Intl.DateTimeFormat(language, {
     timeZone: "America/New_York", timeStyle: "short",
   }).format(at);
-  expect(formatEasternTime("en", at)).toBe(`${clock("en-US")} ${t("en", "easternTime")}`);
-  expect(formatEasternTime("es", at)).toBe(`${clock("es-US")} ${t("es", "easternTime")}`);
+  expect(formatEasternTime("en", at)).toBe(`${clock("en-US")}\u00a0${t("en", "easternTime")}`);
+  expect(formatEasternTime("es", at)).toBe(`${clock("es-US")}\u00a0${t("es", "easternTime")}`);
 });
 
 test("substitutions preserve staff-entered text verbatim", () => {

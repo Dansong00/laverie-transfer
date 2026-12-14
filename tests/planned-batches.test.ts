@@ -7,8 +7,8 @@ import { sessionToken } from "../staff/session";
 import { saveBatch, plannedBatches, plannedMembers } from "../transfer/planned";
 import { getBatch, listBatchesForStore } from "../transfer/board";
 import { contentsHistory, sentBatchesAt } from "../transfer/contents";
-import { boardSections } from "../db/schema";
-import { getStaffLocale, getStaffPreferences, updateStaffLocale, updateStaffPreferences } from "../staff/preferences";
+import { boardSectionChoices, boardSections } from "../db/schema";
+import { getStaffLocale, getStaffPreferences, sentHiddenMarker, updateStaffLocale, updateStaffPreferences } from "../staff/preferences";
 import { setupStaffTestDatabase } from "./helpers/staff-database";
 
 const pool = setupStaffTestDatabase();
@@ -496,7 +496,7 @@ test("the two stores see the right sections, including retained orders after ass
   expect(await listBatchesForStore("east_village")).toEqual([]);
   const departure = send(2);
   await saveBatch(token, departure);
-  expect(await listBatchesForStore("soho")).toEqual([]);
+  expect(await listBatchesForStore("soho")).toMatchObject([{ id, section: "sent", version: 3, total: 2 }]);
   expect(await listBatchesForStore("east_village")).toMatchObject([
     { section: "arriving", version: 3, total: 2 },
   ]);
@@ -634,15 +634,21 @@ test("empty plans stay at the origin, and a confirmed empty departure leaves the
 
 test("board preferences default to all, accept none and only write for the authenticated staff member", async () => {
   const other = await account("+12125550124");
-  expect(await getStaffPreferences(staffId)).toEqual(boardSections);
+  expect(await getStaffPreferences(staffId)).toEqual(boardSectionChoices);
   expect(await updateStaffPreferences(token, ["processing", "planned"])).toEqual(["planned", "processing"]);
   expect(await getStaffPreferences(staffId)).toEqual(["planned", "processing"]);
   expect(await updateStaffPreferences(token, [])).toEqual([]);
   await updateStaffPreferences(token, []);
   await expect(updateStaffPreferences(token, ["invalid"])).rejects.toMatchObject({ status: 400 });
+  await expect(updateStaffPreferences(token, [sentHiddenMarker])).rejects.toMatchObject({ status: 400 });
   await expect(updateStaffPreferences(undefined, ["planned"])).rejects.toMatchObject({ status: 401 });
   expect(await getStaffPreferences(staffId)).toEqual([]);
-  expect(await getStaffPreferences(other.id)).toEqual(boardSections);
+  expect(await getStaffPreferences(other.id)).toEqual(boardSectionChoices);
+  await pool.query("insert into staff_preferences (staff_id, board_sections) values ($1, $2)", [
+    other.id,
+    [...boardSections],
+  ]);
+  expect(await getStaffPreferences(other.id)).toEqual(boardSectionChoices);
   expect(
     (await pool.query("select staff_id from operations where kind='updateStaffPreferences'")).rows,
   ).toEqual([{ staff_id: staffId }, { staff_id: staffId }]);

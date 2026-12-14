@@ -106,7 +106,10 @@ function watchMutation(page: Page) {
 }
 
 export async function sendPlannedBatch(page: Page, label: string) {
-  const button = page.locator(".dock-pin").getByRole("button", { name: label, exact: true });
+  await page.locator(".dock-pin").getByRole("button", { name: label, exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  const button = sheet.getByRole("button", { name: label, exact: true });
   const mutation = watchMutation(page);
   await button.click();
   const result = await mutation.done;
@@ -114,6 +117,8 @@ export async function sendPlannedBatch(page: Page, label: string) {
   if ("status" in result && result.status >= 400 && (result.status !== 409 || !result.action)) {
     throw new Error(`send batch failed: ${result.status}${result.action ? ` (${result.action})` : ""}`);
   }
+  // The client navigates after the response. Wait so the next goto is not interrupted.
+  if ("status" in result && result.status < 400) await page.waitForURL(/[?&]sent=/);
 }
 
 export async function confirmAction(page: Page, label: string, prompt?: string, scope: Page | Locator = page) {

@@ -70,7 +70,8 @@ type Props = {
 type SaveResult = { status: Awaited<ReturnType<typeof saveSections>> | null; count: number };
 
 export function SectionFilter({ groups, visible, staffId, store, names, locale, updatedAt }: Props) {
-  const key = "laverie:board-sections:" + staffId;
+  // v2 drafts know about Sent. Older drafts always omitted it, so they must not hide it.
+  const key = "laverie:board-sections:v2:" + staffId;
   const draft = useSyncExternalStore(subscribe, () => readDraft(key), () => null);
   const selected = draft === null ? visible : draft.split(",");
   const hiddenCount = groups.filter(group => !selected.includes(group.id)).length;
