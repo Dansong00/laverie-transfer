@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 
+import { t } from "../i18n";
 import { requestLocale } from "../staff/request-profile";
 
 import "./styles/tokens.css";
@@ -14,14 +15,19 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 // The initial document language depends on the signed-in staff member.
 export const instant = false;
 
-export const metadata: Metadata = {
-  title: "Laverie Transfer",
-  description: "Transfer board for SoHo and East Village.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await requestLocale();
+  return {
+    title: t(locale, "appTitle"),
+    description: t(locale, "appDescription"),
+  };
+}
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const locale = await requestLocale();
   return (
-    <html lang={await requestLocale()}>
+    // The app translates itself. Ask the browser not to translate those strings again.
+    <html lang={locale} translate="no">
       <body className="page e2e-page"><div className="app-shell">{children}</div></body>
     </html>
   );
