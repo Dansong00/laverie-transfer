@@ -12,8 +12,12 @@ export function Sheet({ open, onClose, title, closeLabel, children, hideTitle = 
   const heading = useId();
   useEffect(() => {
     const element = dialog.current;
-    if (open && !element?.open) element?.showModal();
-    if (!open && element?.open) element.close();
+    if (open && element && !element.open) element.showModal();
+    return () => {
+      try {
+        if (element?.open) element.close();
+      } catch { /* The dialog can already be gone when the sheet unmounts. */ }
+    };
   }, [open]);
 
   return <dialog ref={dialog} className={className ? `sheet ${className}` : "sheet"} aria-labelledby={heading}

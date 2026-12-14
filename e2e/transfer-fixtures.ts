@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Locator, type Page, type Request, type Response } from "@playwright/test";
 import type pg from "pg";
 
 export async function signIn(client: BrowserContext, pool: pg.Pool, ids: string[], phone: string) {
@@ -44,16 +44,77 @@ export async function cleanTransfers(pool: pg.Pool, ids: string[], tickets: stri
   await pool.end();
 }
 
+function isMutationPost(url: string, method: string) {
+  if (method !== "POST") return false;
+  const path = new URL(url).pathname;
+  return path === "/api/batches" || path === "/api/staff";
+}
+
+function watchMutation(page: Page) {
+  let settled = false;
+  let finish: (result: { aborted: true } | { status: number }) => void = () => undefined;
+  let fail: (error: Error) => void = () => undefined;
+  const done = new Promise<{ aborted: true } | { status: number }>((resolve, reject) => {
+    finish = resolve;
+    fail = reject;
+  });
+  const timer = setTimeout(() => {
+    cleanup();
+    fail(new Error("Timed out waiting for the confirm request"));
+  }, 15_000);
+  const onResponse = (result: Response) => {
+    if (settled || !isMutationPost(result.url(), result.request().method())) return;
+    cleanup();
+    finish({ status: result.status() });
+  };
+  const onFailed = (request: Request) => {
+    if (settled || !isMutationPost(request.url(), request.method())) return;
+    cleanup();
+    finish({ aborted: true });
+  };
+  const cleanup = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    page.off("response", onResponse);
+    page.off("requestfailed", onFailed);
+  };
+  page.on("response", onResponse);
+  page.on("requestfailed", onFailed);
+  return { done, cancel: cleanup };
+}
+
 export async function confirmAction(page: Page, label: string, prompt?: string, scope: Page | Locator = page) {
   await scope.getByRole("button", { name: label, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: label, exact: true });
+  await expect(sheet).toBeVisible();
   if (prompt) await expect(sheet.locator("p")).toHaveText(prompt);
   const confirm = sheet.getByRole("button", { name: label, exact: true });
+  await page.evaluate(() => {
+    delete (window as unknown as { __confirmDelivered?: boolean }).__confirmDelivered;
+  });
+  await confirm.evaluate((element) => {
+    element.addEventListener("click", () => {
+      (window as unknown as { __confirmDelivered?: boolean }).__confirmDelivered = true;
+    }, { once: true });
+  });
+  const mutation = watchMutation(page);
+  let delivered = false;
+  let clickError: unknown;
   try {
-    // Confirming closes the sheet immediately, so a slow click can lose the button after the action starts.
     await confirm.click({ timeout: 10_000 });
+    delivered = true;
   } catch (error) {
-    if (await sheet.isHidden()) return;
-    throw error;
+    delivered = await page.evaluate(() => Boolean((window as unknown as { __confirmDelivered?: boolean }).__confirmDelivered)).catch(() => false);
+    clickError = error;
   }
+  if (!delivered) {
+    mutation.cancel();
+    throw clickError;
+  }
+  const result = await mutation.done;
+  if ("status" in result && result.status >= 400 && result.status !== 409) {
+    throw new Error(`confirm "${label}" failed: ${result.status}`);
+  }
+  await expect(sheet).toBeHidden({ timeout: 10_000 });
 }

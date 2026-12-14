@@ -68,6 +68,7 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     await contrast(page);
 
     await confirmAction(page, en.boardMarkBatchReceived);
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReceived);
     const row = page.locator("button.order-row").filter({ hasText: first });
     await expect(row).toHaveAccessibleName(new RegExp("#" + first));
     await expect(row).toHaveAccessibleName(new RegExp(first));
@@ -87,6 +88,7 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     await expect(order.getByRole("button", { name: en.boardStartProcessing })).toBeVisible();
     await contrast(page);
     await confirmAction(page, en.boardStartProcessing);
+    await expect(page.locator("button.order-row").filter({ hasText: first })).toContainText(en.phaseProcessing);
 
     await page.locator("button.order-row").filter({ hasText: first }).click();
     await page.getByRole("button", { name: en.moreOrderActions }).click();
@@ -120,7 +122,9 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     await expect(page.locator("button.order-row").filter({ hasText: first })).toBeFocused();
 
     await confirmAction(page, t("en", "boardStartProcessingMany", { count: 2 }));
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseProcessing);
     await confirmAction(page, t("en", "boardMarkRemainingReady", { count: 2 }));
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReady);
     await page.locator("button.order-row").filter({ hasText: first }).click();
     await expect(page.locator(".info-band")).toHaveCount(1);
     await expect(page.locator(".info-band")).toHaveText(t("en", "boardAllReady", { count: 2 }));
@@ -153,8 +157,10 @@ test("a stale move-back shows the error inside the sheet and refresh recovers", 
     await confirmAction(page, en.ordersMarkSent, t("en", "ordersConfirmSendOne", { batch }));
     await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
     await confirmAction(page, en.boardMarkBatchReceived);
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.phaseReceived);
     await page.locator("button.order-row").filter({ hasText: ticket }).click();
     await confirmAction(page, en.boardStartProcessing);
+    await expect(page.locator("button.order-row").filter({ hasText: ticket })).toContainText(en.phaseProcessing);
     await page.locator("button.order-row").filter({ hasText: ticket }).click();
     await page.getByRole("button", { name: en.moreOrderActions }).click();
     await page.getByRole("menuitem", { name: en.boardBackToReceived }).click();

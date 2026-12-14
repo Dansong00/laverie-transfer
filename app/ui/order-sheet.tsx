@@ -28,19 +28,25 @@ function CloseIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="#1C1917" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
 }
 
-function useSwipeClose(onClose: () => void) {
-  const start = useRef<number | null>(null);
+function useSwipeClose(onClose: () => void, enabled: boolean) {
+  const start = useRef<{ y: number; id: number } | null>(null);
+  const reset = () => { start.current = null; };
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (event.button !== 0) return;
-    start.current = event.clientY;
+    if (!enabled || event.button !== 0) return;
+    if (event.target instanceof Element && event.target.closest("button")) return;
+    start.current = { y: event.clientY, id: event.pointerId };
+    event.currentTarget.setPointerCapture(event.pointerId);
   };
   const onPointerUp = (event: PointerEvent<HTMLElement>) => {
-    if (start.current == null) return;
-    const distance = event.clientY - start.current;
-    start.current = null;
-    if (distance > 56) onClose();
+    if (!start.current || start.current.id !== event.pointerId) return;
+    const distance = event.clientY - start.current.y;
+    reset();
+    if (enabled && distance > 56) onClose();
   };
-  return { onPointerDown, onPointerUp };
+  const onPointerCancel = (event: PointerEvent<HTMLElement>) => {
+    if (start.current?.id === event.pointerId) reset();
+  };
+  return { onPointerDown, onPointerUp, onPointerCancel };
 }
 
 export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, showReturnHint, ready, total, latest, latestTime, advance, back, children }: Props) {
@@ -52,19 +58,24 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
     if (view !== "closed") wasOpen.current = true;
     else if (wasOpen.current) {
       wasOpen.current = false;
-      opener.current?.focus();
+      const button = opener.current;
+      window.setTimeout(() => button?.focus(), 0);
     }
   }, [view]);
   const { submit, busy, uncertain, message, setMessage } = useBoardChanges();
   const disabled = busy || uncertain;
-  const close = () => { setMenu(false); setView("closed"); };
+  const close = () => {
+    if (busy || uncertain) return;
+    setMenu(false);
+    setView("closed");
+  };
   const title = customerAccessibleLabel(number, name);
   const forwardLabel = t(locale, phase === "received" ? "boardStartProcessing" : "boardMarkReady");
   const backPhase = phase === "processing" ? "received" : "processing";
   const backLabel = t(locale, phase === "processing" ? "boardBackToReceived" : "boardBackToProcessing");
   const badge = phase === "ready_for_return" ? "ready" : phase.replaceAll("_", "-");
   const step = ["planned", "sent", "received", "processing", "ready_for_return", "return_sent", "returned"].indexOf(phase) + 1;
-  const swipe = useSwipeClose(close);
+  const swipe = useSwipeClose(close, !disabled);
   return <>
     <button ref={opener} className="ord order-row" aria-label={title} onClick={() => setView("order")}>
       <span className="ord-main">
@@ -85,7 +96,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
         <div className="sheet-grab" aria-hidden="true" />
         <div className="sheet-bar">
           <p className="sheet-context">{t(locale, "orderInBatch", { batch })}</p>
-          <button type="button" className="sheet-x" aria-label={t(locale, "close")} onClick={close}><CloseIcon /></button>
+          <button type="button" className="sheet-x" aria-label={t(locale, "close")} disabled={disabled} onClick={close}><CloseIcon /></button>
         </div>
       </header>
       <article className="ocard">
