@@ -1,6 +1,7 @@
 import { AppHeader } from "./ui/app-header";
 import { BackButton } from "./ui/back-button";
 import Image from "next/image";
+import { stores } from "../db/stores";
 import { t } from "../i18n";
 import { Suspense } from "react";
 import { staffLabel } from "../staff/label";
@@ -26,7 +27,7 @@ async function StaffAccess() {
   return <>
     <AppHeader actor={actor} locale={locale} />
     <main className="e2e-body profile-page">
-      <div className="back-row"><BackButton href="/board" label={t(locale, "batchStoreBoard", { store: "SoHo" })} /></div>
+      <div className="back-row"><BackButton href="/board" label={t(locale, "batchStoreBoard", { store: stores.soho })} /></div>
       <h1 className="flow-title">{t(locale, "profile")}</h1>
       <p className="flow-sub">{t(locale, "profileNote")}</p>
       <div className="card profile-card">
