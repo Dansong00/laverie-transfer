@@ -113,7 +113,7 @@ The sender targets loopback on port 3000 or the local `PORT` setting. The webhoo
 
 Use `cents_status_allows_transfer(status)` for the Cents part of an eligibility query. Postgres uses the same rule when adding a batch membership. Open statuses are `SUBMITTED`, `IN_PROGRESS`, and `READY_FOR_PICKUP`. The check ignores case and surrounding spaces. All other statuses are ineligible. Existing memberships keep their transfer phase if Cents completes or cancels their order.
 
-Unknown stores are recorded for review. Unrelated event types are acknowledged and skipped.
+Unknown stores are recorded for review. Unrelated event types are acknowledged and skipped. During pilot onboarding, `CENTS_STORE_ALLOWLIST='{}'` is valid: authenticated order events are stored for review and no order snapshot is written. An unset, blank, or invalid mapping still fails closed.
 
 ## Import a Cents Orders report
 

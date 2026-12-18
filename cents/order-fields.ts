@@ -1,15 +1,17 @@
 import { sql } from "drizzle-orm";
 import { openTransferStatuses } from "./statuses";
 
+const knownStores = new Set(["soho", "east_village"]);
+
 export function storeMapping() {
   const raw: unknown = JSON.parse(process.env.CENTS_STORE_ALLOWLIST ?? "");
-  if (!raw || typeof raw !== "object" || !("soho" in raw) || !("east_village" in raw)) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("Invalid Cents store mapping");
   }
   const mapping = new Map<string, string>();
-  for (const store of ["soho", "east_village"] as const) {
-    const id = raw[store];
-    if ((typeof id !== "string" && typeof id !== "number") || !String(id).trim() || mapping.has(String(id))) {
+  for (const [store, id] of Object.entries(raw)) {
+    if (!knownStores.has(store) || (typeof id !== "string" && typeof id !== "number")
+      || !String(id).trim() || mapping.has(String(id))) {
       throw new Error("Invalid Cents store mapping");
     }
     mapping.set(String(id), store);
