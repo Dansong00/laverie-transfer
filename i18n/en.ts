@@ -65,7 +65,6 @@ export const en = {
   boardReceive: "Mark received",
   contentsChanged: "Contents changed, confirm before return",
   boardNoBatches: "No batches",
-  boardNothingOnTheWay: "Nothing on its way.",
   boardCancelled: "Cancelled",
   boardNoRemaining: "No remaining orders",
   boardEditPlan: "Edit batch",

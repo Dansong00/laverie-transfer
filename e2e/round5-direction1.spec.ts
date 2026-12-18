@@ -62,7 +62,7 @@ test("planned cards open the editor, rows open or remove, and send confirms onto
       [...numbers, dueOn(0), dueOn(2), overdueAt, dueOn(0), dueOn(2), dueOn(2), dueOn(8)],
     );
     await page.goto("/board?store=soho");
-    await expect(page.getByRole("region", { name: en.phaseSent })).toContainText(en.boardNothingOnTheWay);
+    await expect(page.getByRole("region", { name: en.phaseSent })).toContainText(en.boardNoBatches);
     await page.screenshot({ path: "/opt/cursor/artifacts/board-empty-sent-390.png", fullPage: true });
 
     await page.goto("/orders?store=soho");

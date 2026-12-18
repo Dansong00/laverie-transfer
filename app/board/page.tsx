@@ -84,9 +84,7 @@ async function Sections({ store, staffId, locale }: { store: StoreId; staffId: s
     const items = cards.filter(card => card.section === id);
     const content = items.length ? <ul className="bt-grid">
       {items.map(card => <BatchCard key={card.id} card={card} store={store} locale={locale} />)}
-    </ul> : <p className={id === "sent" ? "empty-group r5-none" : "empty-group"}>
-      {t(locale, id === "sent" ? "boardNothingOnTheWay" : "boardNoBatches")}
-    </p>;
+    </ul> : <p className="empty-group">{t(locale, "boardNoBatches")}</p>;
     return { id, name: sectionLabel(locale, id), content };
   });
   return <SectionFilter groups={groups} visible={visible} staffId={staffId}

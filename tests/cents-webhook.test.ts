@@ -61,6 +61,37 @@ test("acknowledges an unknown store and flags its redacted event for review", as
   expect(await rows()).toMatchObject([{store_hint: "999", needs_review: true, review_reason: "unknown_store"}]);
 });
 
+test("an empty store allowlist stores the event for review without creating an order", async () => {
+  vi.stubEnv("CENTS_STORE_ALLOWLIST", "{}");
+  try {
+    expect((await POST(request(fixture))).status).toBe(200);
+    expect(await rows()).toMatchObject([{
+      store_hint: "101", needs_review: true, review_reason: "unknown_store",
+    }]);
+    expect((await pool.query("select * from cents_orders")).rows).toEqual([]);
+  } finally {
+    vi.stubEnv("CENTS_STORE_ALLOWLIST", '{"soho":101,"east_village":102}');
+  }
+});
+
+test.each([
+  ["unset", undefined],
+  ["blank", ""],
+  ["malformed", "{"],
+  ["non-object", "[]"],
+  ["unknown store ID", '{"warehouse":101}'],
+] as const)("returns 503 and stores nothing when the allowlist is %s", async (_label, value) => {
+  if (value === undefined) delete process.env.CENTS_STORE_ALLOWLIST;
+  else vi.stubEnv("CENTS_STORE_ALLOWLIST", value);
+  try {
+    expect((await POST(request(fixture))).status).toBe(503);
+    expect(await rows()).toHaveLength(0);
+    expect((await pool.query("select * from cents_orders")).rows).toEqual([]);
+  } finally {
+    vi.stubEnv("CENTS_STORE_ALLOWLIST", '{"soho":101,"east_village":102}');
+  }
+});
+
 test("ignores customer events and rejects malformed order envelopes", async () => {
   expect((await POST(request({ event: "customer_created" }))).status).toBe(200);
   expect((await POST(request({ event: "order_created", order: [] }))).status).toBe(400);
