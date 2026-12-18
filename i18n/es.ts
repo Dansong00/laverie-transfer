@@ -67,7 +67,6 @@ export const es = {
   boardReceive: "Marcar como recibido",
   contentsChanged: "El contenido cambió. Confírmalo antes de la devolución.",
   boardNoBatches: "No hay lotes",
-  boardNothingOnTheWay: "Nada en camino.",
   boardCancelled: "Cancelado",
   boardNoRemaining: "No quedan pedidos",
   boardEditPlan: "Editar lote",

@@ -312,20 +312,6 @@ dialog.sheet.sheet-cancel {
   font-weight: 400;
   letter-spacing: 0.02em;
 }
-.r5-none {
-  margin: 0;
-  padding: 12px 16px;
-  min-height: 48px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  border: 2px solid hsl(var(--divider));
-  border-radius: 12px;
-  background: #fff;
-  font-weight: 600;
-  font-size: 15px;
-  color: #57534e;
-}
 .r5-ohead {
   display: flex;
   align-items: center;

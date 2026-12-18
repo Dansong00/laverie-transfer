@@ -25,7 +25,7 @@ test("Sent can be hidden from the board section filter and stays in lifecycle or
     await signIn(context, pool, staff, "+12125550163");
     await page.goto("/board?store=soho");
     const sent = page.getByRole("region", { name: en.phaseSent });
-    await expect(sent).toContainText(en.boardNothingOnTheWay);
+    await expect(sent).toContainText(en.boardNoBatches);
 
     await page.locator("summary").filter({ hasText: en.boardSections }).click();
     const options = page.locator(".view-panel .view-option");
@@ -37,24 +37,22 @@ test("Sent can be hidden from the board section filter and stays in lifecycle or
     await page.getByRole("button", { name: en.boardSaveSections }).click();
     await expect(page.getByText(en.boardSectionsSaved, { exact: true })).toBeVisible();
     await expect(sent).toHaveCount(0);
-    await expect(page.getByText(en.boardNothingOnTheWay)).toBeHidden();
     const badge = page.getByRole("img", { name: t("en", "boardHiddenBadge", { count: 1 }) });
     await expect(badge).toHaveText("1");
 
     await page.reload();
     await expect(page.getByRole("region", { name: en.phaseSent })).toHaveCount(0);
-    await expect(page.getByText(en.boardNothingOnTheWay)).toBeHidden();
     await expect(badge).toHaveText("1");
 
     await page.locator("summary").filter({ hasText: en.boardSections }).click();
     await page.getByRole("checkbox", { name: en.phaseSent, exact: true }).check();
-    await expect(page.getByRole("region", { name: en.phaseSent })).toContainText(en.boardNothingOnTheWay);
+    await expect(page.getByRole("region", { name: en.phaseSent })).toContainText(en.boardNoBatches);
     await page.getByRole("button", { name: en.boardSaveSections }).click();
     await expect(page.getByText(en.boardSectionsSaved, { exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: en.phaseSent })).toContainText(en.boardNothingOnTheWay);
+    await expect(page.getByRole("region", { name: en.phaseSent })).toContainText(en.boardNoBatches);
     await expect(badge).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole("region", { name: en.phaseSent })).toContainText(en.boardNothingOnTheWay);
+    await expect(page.getByRole("region", { name: en.phaseSent })).toContainText(en.boardNoBatches);
     await expect(page.getByRole("img", { name: t("en", "boardHiddenBadge", { count: 1 }) })).toHaveCount(0);
 
     await page.goto("/");
