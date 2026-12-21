@@ -4,16 +4,16 @@ import { t, type Locale, type MessageKey } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import { formatEasternTime, formatLocalDate } from "../../i18n/dates";
 import { staffLabel } from "../../staff/label";
+import { travelPhaseIndex, travelPhases } from "../../transfer/phases";
 import { OrderNumber } from "./order-number";
 
 type History = NonNullable<Awaited<ReturnType<typeof getBatch>>>["history"];
 export type HistoryEntry = History[number];
 
-const handoffPhases = ["planned", "sent", "received", "processing", "ready_for_return", "return_sent", "returned"];
 const destinationPhases = new Set(["received", "processing", "ready_for_return", "return_sent"]);
 
 function stepOf(phase: string) {
-  const index = handoffPhases.indexOf(phase);
+  const index = travelPhaseIndex(phase);
   return index < 0 ? 0 : index + 1;
 }
 
@@ -24,7 +24,7 @@ function actingStore(origin: string, destination: string, toPhase: string) {
 function isMoveBack(entry: HistoryEntry) {
   if (entry.handoff.action === "correctSentMembership" || entry.handoff.toPhase === "did_not_travel") return false;
   return entry.handoff.action === "stepBackOrder"
-    || handoffPhases.indexOf(entry.handoff.toPhase) < handoffPhases.indexOf(entry.handoff.fromPhase);
+    || travelPhaseIndex(entry.handoff.toPhase) < travelPhaseIndex(entry.handoff.fromPhase);
 }
 
 function verb(locale: Locale, entry: HistoryEntry) {
@@ -70,7 +70,7 @@ export function OrderHistory({ entries, locale, origin, destination, phase }: {
   entries: History; locale: Locale; origin: string; destination: string; phase: string;
 }) {
   const step = stepOf(phase);
-  const count = t(locale, "historyStep", { current: step || entries.length, total: handoffPhases.length });
+  const count = t(locale, "historyStep", { current: step || entries.length, total: travelPhases.length });
   if (!entries.length) {
     return <div className="acc acc-empty">
       <h2 className="acc-kicker">{t(locale, "orderHistory")}</h2>
@@ -111,9 +111,9 @@ export function HistoryTimeline({ entries, currentPhases, locale, origin, destin
     else operations.set(id, [entry]);
   }
   const groups = Array.from(operations, ([id, group]) => ({ id, group }));
-  const latestPhase = Math.max(-1, ...currentPhases.map(phase => handoffPhases.indexOf(phase)));
-  const pending = latestPhase < 0 ? [] : handoffPhases.slice(latestPhase + 1);
-  const step = t(locale, "historyStep", { current: Math.max(latestPhase + 1, 0), total: handoffPhases.length });
+  const latestPhase = Math.max(-1, ...currentPhases.map(phase => travelPhaseIndex(phase)));
+  const pending = latestPhase < 0 ? [] : travelPhases.slice(latestPhase + 1);
+  const step = t(locale, "historyStep", { current: Math.max(latestPhase + 1, 0), total: travelPhases.length });
   if (!entries.length) {
     return <div className="acc acc-empty">
       <h2 className="acc-kicker">{t(locale, "handoffHistory")}</h2>
