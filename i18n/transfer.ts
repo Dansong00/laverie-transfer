@@ -1,3 +1,4 @@
+import type { TravelPhase } from "../transfer/phases";
 import { t, type Locale, type MessageKey } from "./index";
 
 const phases = {
@@ -9,7 +10,7 @@ const phases = {
   return_sent: "phaseReturnSent",
   returned: "phaseReturned",
   did_not_travel: "didNotTravel",
-} as const satisfies Record<string, MessageKey>;
+} as const satisfies Record<TravelPhase | "did_not_travel", MessageKey>;
 
 export const phaseIds = Object.keys(phases) as (keyof typeof phases)[];
 

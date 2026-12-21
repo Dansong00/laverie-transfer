@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "
 import { customerAccessibleLabel, type CustomerDisplay } from "../../cents/customer-display";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
+import { travelPhaseIndex, travelPhases } from "../../transfer/phases";
 import type { StoreAction, PhaseCorrection } from "../../transfer/commands";
 import { useBoardChanges } from "../board/store-actions";
 import { OrderNumber } from "./order-number";
@@ -78,7 +79,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
   const backPhase = phase === "processing" ? "received" : "processing";
   const backLabel = t(locale, phase === "processing" ? "boardBackToReceived" : "boardBackToProcessing");
   const badge = phase === "ready_for_return" ? "ready" : phase.replaceAll("_", "-");
-  const step = ["planned", "sent", "received", "processing", "ready_for_return", "return_sent", "returned"].indexOf(phase) + 1;
+  const step = travelPhaseIndex(phase) + 1;
   const swipe = useSwipeClose(close, !busy);
   return <>
     <button ref={opener} className="ord order-row" aria-label={title} onClick={() => setView("order")}>
@@ -118,7 +119,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
         </div>
         <div className="ocard-status">
           <span className={`badge badge-${badge}`}>{phaseLabel(locale, phase)}</span>
-          {step > 0 && <span className="step-text">{t(locale, "historyStep", { current: step, total: 7 })}</span>}
+          {step > 0 && <span className="step-text">{t(locale, "historyStep", { current: step, total: travelPhases.length })}</span>}
         </div>
         <dl className="ocard-facts">
           <div className="fact"><dt>{t(locale, "route")}</dt><dd>{origin} → {destination}</dd></div>

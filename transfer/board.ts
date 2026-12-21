@@ -4,21 +4,13 @@ import type { StoreId } from "../db/eligible-orders";
 import { batches, batchOrders, centsOrders, handoffs, operations, staff, type BoardSectionChoice } from "../db/schema";
 
 import { correctionReason, listEmptyCorrections } from "./corrections";
+import { travelPhases } from "./phases";
 import { receiptRecorded, travelPhase } from "./processing";
 
 export type Section = BoardSectionChoice;
 
 type Batch = typeof batches.$inferSelect;
 type Counts = Record<string, number>;
-const phasesInOrder = [
-  "planned",
-  "sent",
-  "received",
-  "processing",
-  "ready_for_return",
-  "return_sent",
-  "returned",
-] as const;
 
 function summarize(batch: Batch, phaseCounts: Counts, received: boolean) {
   const total = Object.values(phaseCounts).reduce((a, b) => a + b, 0);
@@ -42,7 +34,7 @@ function summarize(batch: Batch, phaseCounts: Counts, received: boolean) {
   else if (phaseCounts.returned) section = "recently_returned";
   else section = null;
   const derivedPhase =
-    phasesInOrder.find((phase) => phaseCounts[phase] > 0) ?? (section === "planned" ? "planned" : null);
+    travelPhases.find((phase) => phaseCounts[phase] > 0) ?? (section === "planned" ? "planned" : null);
   return {
     derivedPhase,
     id: batch.id,
