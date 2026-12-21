@@ -1,12 +1,12 @@
 import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import type { StoreId } from "../db/eligible-orders";
-import { batches, batchOrders, boardSections, centsOrders, handoffs, operations, staff } from "../db/schema";
+import { batches, batchOrders, centsOrders, handoffs, operations, staff, type BoardSectionChoice } from "../db/schema";
 
 import { correctionReason, listEmptyCorrections } from "./corrections";
 import { receiptRecorded, travelPhase } from "./processing";
 
-export type Section = (typeof boardSections)[number] | "sent";
+export type Section = BoardSectionChoice;
 
 type Batch = typeof batches.$inferSelect;
 type Counts = Record<string, number>;
