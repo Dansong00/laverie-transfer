@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { boardSections } from "../db/schema";
+import { boardSectionChoices, boardSections } from "../db/schema";
 
 test("the board stays in lifecycle order", () => {
   expect([...boardSections]).toEqual([
@@ -11,4 +11,8 @@ test("the board stays in lifecycle order", () => {
     "returning",
     "recently_returned",
   ]);
+});
+
+test("column sections are the choosable list without Sent", () => {
+  expect([...boardSections]).toEqual(boardSectionChoices.filter((section) => section !== "sent"));
 });

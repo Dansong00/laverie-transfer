@@ -20,19 +20,6 @@ import {
 
 const tz = { withTimezone: true, mode: "date" } as const;
 
-export const boardSections = [
-  "planned",
-  "arriving",
-  "received",
-  "processing",
-  "ready_for_return",
-  "returning",
-  "recently_returned",
-] as const;
-
-// Filter and validation order. Sent is choosable, but it stays out of
-// boardSections so the column default matches the migrated text[] and
-// existing rows do not need a migration.
 export const boardSectionChoices = [
   "planned",
   "sent",
@@ -45,6 +32,11 @@ export const boardSectionChoices = [
 ] as const;
 
 export type BoardSectionChoice = (typeof boardSectionChoices)[number];
+export type BoardSection = Exclude<BoardSectionChoice, "sent">;
+
+export const boardSections: readonly BoardSection[] = boardSectionChoices.filter(
+  (section): section is BoardSection => section !== "sent",
+);
 
 const boardSectionsDefault = sql.raw(
   `ARRAY[${boardSections.map((section) => `'${section}'`).join(",")}]::text[]`,
