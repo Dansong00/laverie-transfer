@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { stores, type StoreId } from "../../db/eligible-orders";
+import { stores, type StoreId } from "../../db/stores";
 import { t, type Locale } from "../../i18n";
 import { formatEasternTime } from "../../i18n/dates";
 import { phaseLabel } from "../../i18n/transfer";

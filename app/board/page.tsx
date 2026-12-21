@@ -11,7 +11,7 @@ import { dueLabel, formatLocalDate, isOverdue } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import { displayCustomerName } from "../../cents/customer-display";
-import { stores, type StoreId } from "../../db/eligible-orders";
+import { stores, type StoreId } from "../../db/stores";
 import { boardSectionChoices } from "../../db/schema";
 import { staffLabel } from "../../staff/label";
 import { requestLocale, requestProfile } from "../../staff/request-profile";

@@ -112,6 +112,48 @@ const laverie = {
         };
       },
     },
+    "use-stores-module": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          useStoresModule:
+            "Import stores and StoreId from db/stores. db/eligible-orders only exports eligibility queries.",
+        },
+      },
+      create(context) {
+        const filename = context.filename.replaceAll("\\", "/");
+        function fromEligibleOrders(source) {
+          return typeof source === "string" && source.includes("eligible-orders");
+        }
+        function namesStore(specifier) {
+          const imported = specifier.imported ?? specifier.local;
+          return imported?.type === "Identifier" && (imported.name === "stores" || imported.name === "StoreId");
+        }
+        return {
+          ImportDeclaration(node) {
+            if (!fromEligibleOrders(node.source.value)) return;
+            if (node.specifiers.some(namesStore)) {
+              context.report({ node, messageId: "useStoresModule" });
+            }
+          },
+          ExportNamedDeclaration(node) {
+            if (node.source && fromEligibleOrders(node.source.value) && node.specifiers.some(namesStore)) {
+              context.report({ node, messageId: "useStoresModule" });
+            }
+            if (
+              filename.endsWith("/db/eligible-orders.ts") &&
+              node.source &&
+              typeof node.source.value === "string" &&
+              node.source.value.includes("stores") &&
+              node.specifiers.some(namesStore)
+            ) {
+              context.report({ node, messageId: "useStoresModule" });
+            }
+          },
+        };
+      },
+    },
     "require-same-origin-json": {
       meta: {
         type: "problem",
@@ -151,6 +193,7 @@ const eslintConfig = defineConfig([
       "laverie/use-load-local-env": "error",
       "laverie/use-create-pool": "error",
       "laverie/use-store-name": "error",
+      "laverie/use-stores-module": "error",
       "laverie/require-same-origin-json": "error",
     },
   },

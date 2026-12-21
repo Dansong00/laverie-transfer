@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import type { StoreId } from "../../db/stores";
 import { t, type Locale } from "../../i18n";
 import { staffLabel } from "../../staff/label";
 import { AccountMenu } from "./account-menu";
@@ -7,7 +8,7 @@ import { AccountMenu } from "./account-menu";
 type Props = {
   locale: Locale;
   actor: { name: string; role: string };
-  store?: "soho" | "east_village";
+  store?: StoreId;
 };
 
 export function AppHeader({ locale, actor, store }: Props) {
