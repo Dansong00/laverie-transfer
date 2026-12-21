@@ -1,6 +1,6 @@
 import { batchErrors, type BatchErrorCode } from "../i18n/batch-errors";
 import { formatMessage } from "../i18n/format-message";
-import type { StoreId } from "../db/eligible-orders";
+import type { StoreId } from "../db/stores";
 
 type Existing = { batchId: string; expectedVersion: number };
 type Removal = { orderNumber: string; note: string };

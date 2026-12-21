@@ -5,7 +5,7 @@ import { displayCustomerName } from "../../cents/customer-display";
 import { cancelBody, dockHint, knownBags, sendConfirm } from "../../i18n/batch-copy";
 import { t, type Locale } from "../../i18n";
 import { dueLabel, isOverdue, sortEligible } from "../../i18n/dates";
-import type { StoreId } from "../../db/eligible-orders";
+import type { StoreId } from "../../db/stores";
 import { plannedRemovalNote } from "../../transfer/removal-note";
 import type { PlannedMemberResult } from "../use-batch-change";
 import { BackButton } from "../ui/back-button";

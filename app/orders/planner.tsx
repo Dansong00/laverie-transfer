@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import type { StoreId } from "../../db/eligible-orders";
+import type { StoreId } from "../../db/stores";
 import { t, type Locale } from "../../i18n";
 import type { BatchChange } from "../../transfer/commands";
 import { ConfirmSheet } from "../ui/confirm-sheet";

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { StoreId, stores } from "../../db/eligible-orders";
+import type { StoreId, stores } from "../../db/stores";
 import { t, type Locale } from "../../i18n";
 import { UpdatedAgo } from "./updated-ago";
 

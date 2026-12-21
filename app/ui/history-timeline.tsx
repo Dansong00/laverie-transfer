@@ -1,5 +1,5 @@
 import type { getBatch } from "../../transfer/board";
-import { stores, type StoreId } from "../../db/eligible-orders";
+import { stores, type StoreId } from "../../db/stores";
 import { t, type Locale, type MessageKey } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import { formatEasternTime, formatLocalDate } from "../../i18n/dates";

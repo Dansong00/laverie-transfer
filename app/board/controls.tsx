@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import type { StoreId, stores } from "../../db/eligible-orders";
+import type { StoreId, stores } from "../../db/stores";
 import { FilterIcon } from "../ui/filter-icon";
 import { StoreBar } from "../ui/store-bar";
 import { Toast } from "../ui/toast";

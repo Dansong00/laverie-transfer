@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import type { StoreId } from "../db/eligible-orders";
+import type { StoreId } from "../db/stores";
 import { batches, batchOrders, handoffs, operations, staff } from "../db/schema";
 import { BatchError, type BatchChange, type OrderKey } from "./commands";
 

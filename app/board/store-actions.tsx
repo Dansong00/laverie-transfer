@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
-import type { StoreId } from "../../db/eligible-orders";
+import type { StoreId } from "../../db/stores";
 import type { StoreAction, PhaseCorrection } from "../../transfer/commands";
 import { ConfirmSheet } from "../ui/confirm-sheet";
 import { OrderNumber } from "../ui/order-number";

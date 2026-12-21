@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { eligibleAt, type StoreId } from "../db/eligible-orders";
+import { eligibleAt } from "../db/eligible-orders";
+import type { StoreId } from "../db/stores";
 import { batchCounters, batches, batchOrders, centsOrders, handoffs, operations } from "../db/schema";
 import { getProfile, hasValidSessionToken } from "../staff/session";
 import { BatchError, parseBatchCommand, type BatchChange } from "./commands";
