@@ -1,77 +1,12 @@
 import { openTransferStatuses } from "../cents/statuses";
-import { createPool } from "../db/client";
 import { listEligibleOrders } from "../db/eligible-orders";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
+import { setupDisposableTestDatabase } from "./helpers/disposable-database";
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is not set. See README.md.");
-}
-
-const pool = createPool(databaseUrl, { max: 2 });
+const pool = setupDisposableTestDatabase("schema_test");
 
 const staffId = "11111111-1111-4111-8111-111111111111";
 const operationId = "22222222-2222-4222-8222-222222222222";
-
-beforeAll(async () => {
-  await pool.query("drop schema if exists drizzle cascade");
-  await pool.query("drop schema if exists public cascade");
-  await pool.query("create schema public");
-  await pool.query("grant all on schema public to public");
-  await migrate(drizzle(pool), { migrationsFolder: "./drizzle" });
-});
-
-beforeEach(async () => {
-  const present = await pool.query<{ orders: string | null }>(
-    "select to_regclass('public.cents_orders') as orders",
-  );
-  if (!present.rows[0]?.orders) {
-    return;
-  }
-  await pool.query(`
-    truncate
-      handoffs,
-      batch_orders,
-      operations,
-      batches,
-      batch_counters,
-      staff_preferences,
-      sessions,
-      otp_codes,
-      otp_requests,
-      cents_orders,
-      cents_raw_events,
-      staff
-    restart identity cascade
-  `);
-});
-
-afterAll(async () => {
-  const present = await pool.query<{ orders: string | null }>(
-    "select to_regclass('public.cents_orders') as orders",
-  );
-  if (present.rows[0]?.orders) {
-    await pool.query(`
-      truncate
-        handoffs,
-        batch_orders,
-        operations,
-        batches,
-        batch_counters,
-        staff_preferences,
-        sessions,
-        otp_codes,
-        otp_requests,
-        cents_orders,
-        cents_raw_events,
-        staff
-      restart identity cascade
-    `);
-  }
-  await pool.end();
-});
 
 test("migrations apply on an empty database and create the domain tables", async () => {
   const tables = await pool.query<{ tablename: string }>(`

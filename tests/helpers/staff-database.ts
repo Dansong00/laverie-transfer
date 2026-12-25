@@ -3,16 +3,23 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, vi } from "vitest";
 import * as client from "../../db/client";
+import {
+  assertSafeTestDatabaseUrl,
+  requireSafeTestDatabaseUrl,
+} from "./safe-test-database";
 
 // Concurrent requests need independent connections to the same isolated tables.
 export function setupStaffTestDatabase() {
-  const parent = client.createPool(process.env.DATABASE_URL);
+  const parentUrl = requireSafeTestDatabaseUrl();
+  const parent = client.createPool(parentUrl);
   const name = "staff_test_" + randomUUID().replaceAll("-", "");
-  const url = new URL(process.env.DATABASE_URL!);
+  const url = new URL(parentUrl);
   url.pathname = "/" + name;
   url.searchParams.delete("dbname");
   url.searchParams.delete("database");
-  const pool = client.createPool(url.toString());
+  const childUrl = url.toString();
+  assertSafeTestDatabaseUrl(childUrl);
+  const pool = client.createPool(childUrl);
   let created = false;
   beforeAll(async () => {
     await parent.query(`CREATE DATABASE "${name}"`);

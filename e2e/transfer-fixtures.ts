@@ -1,8 +1,10 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, type BrowserContext, type Locator, type Page, type Request, type Response } from "@playwright/test";
 import type pg from "pg";
+import { requireSafeTestDatabaseUrl } from "../tests/helpers/safe-test-database";
 
 export async function signIn(client: BrowserContext, pool: pg.Pool, ids: string[], phone: string) {
+  requireSafeTestDatabaseUrl();
   const staff = randomUUID(),
     session = randomUUID();
   await pool.query("insert into staff(id,name,phone,role,created_at) values ($1,'Sam',$2,'staff',now())", [
@@ -29,6 +31,7 @@ export async function signIn(client: BrowserContext, pool: pg.Pool, ids: string[
 }
 
 export async function cleanTransfers(pool: pg.Pool, ids: string[], tickets: string[]) {
+  requireSafeTestDatabaseUrl();
   const client = await pool.connect();
   try {
     await client.query("begin");

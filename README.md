@@ -23,6 +23,14 @@ docker compose up -d
 DATABASE_URL=postgresql://laverie:laverie@127.0.0.1:5432/laverie
 ```
 
+Vitest and Playwright refuse that app database. Point tests at the dedicated local test database created by Docker Compose:
+
+```bash
+DATABASE_URL=postgresql://laverie:laverie@127.0.0.1:5432/laverie_test
+```
+
+Tests only accept a loopback host (`127.0.0.1`, `localhost`, or `::1`) and a database name matching `/(?:^|_)test(?:$|_)/i`, for example `laverie_transfer_test`. Names such as `laverie_transfer`, `contest`, or `testing` are refused. Query parameters `host`, `hostname`, `database`, and `dbname` are refused. Destructive schema setup goes through `tests/helpers/safe-test-database.ts` and `setupDisposableTestDatabase()`.
+
 That user and password exist only for local Docker and the CI Postgres container. They are not a Neon or production credential.
 
 Apply the bootstrap migration, then start the app:
@@ -142,7 +150,7 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-`pnpm test` runs Vitest against Postgres using `DATABASE_URL`. The Cents webhook, Cents backfill, staff auth, and staff directory suites each create, migrate, and drop a disposable database. Use a local or CI test role with `CREATEDB`. `pnpm test:e2e` starts `pnpm start`, so build first. CI does this against a Postgres service container and needs no repository secrets.
+`pnpm test` runs Vitest against Postgres using `DATABASE_URL`. The URL must be a loopback `*_test*` database such as `laverie_test`; `assertSafeTestDatabaseUrl()` refuses the app database, remote hosts, Neon URLs, and query-parameter overrides. Schema, invariant, health, Cents, and staff suites each create, migrate, and drop a disposable database. Use a local or CI test role with `CREATEDB`. `pnpm test:e2e` starts `pnpm start`, so build first. CI does this against a Postgres service container named `laverie_test` and needs no repository secrets.
 
 ## Scripts
 
@@ -162,7 +170,7 @@ pnpm test:e2e
 
 Preview deployments use their own database and test-only secrets. Do not copy production order data or production credentials into a preview. Do not point the Cents webhook at a preview URL. Production webhook secrets stay in the production environment.
 
-CI does not use Neon. The workflow starts `postgres:16` and sets `DATABASE_URL` to that container.
+CI does not use Neon. The workflow starts `postgres:16` with database `laverie_test` and sets `DATABASE_URL` to that container.
 
 `vercel.json` runs `pnpm db:migrate` before `pnpm build`. On Vercel, set `DATABASE_URL` to the Neon pooled connection string for that environment, including `sslmode=require`. The app uses `pg` with standard Postgres, so a later move off Neon is a `pg_dump` and a config change.
 

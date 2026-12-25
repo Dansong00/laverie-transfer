@@ -1,12 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { createPool } from "../db/client";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { t } from "../i18n";
 import { en } from "../i18n/en";
 import { cleanTransfers, sendPlannedBatch, signIn } from "./transfer-fixtures";
 
 test("planned batch direction B: create, add, remove, undo, retry, cancel, and send", async ({ page, context }) => {
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff: string[] = [];
   const first = "B-005";
   const second = "B-008";
@@ -130,7 +130,7 @@ test("planned batch direction B: create, add, remove, undo, retry, cancel, and s
 });
 
 async function openPlan(page: Page, context: BrowserContext, phone: string, numbers: string[]) {
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff: string[] = [];
   await signIn(context, pool, staff, phone);
   await pool.query(

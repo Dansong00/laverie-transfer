@@ -1,13 +1,13 @@
 import { mkdir } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { createPool } from "../db/client";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { t } from "../i18n";
 import { cleanTransfers, confirmAction, sendPlannedBatch, signIn } from "./transfer-fixtures";
 
 for (const locale of ["en", "es"] as const) {
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     test(`walkthrough screens at ${viewport.width}px in ${locale}`, async ({ page, context }) => {
-      const pool = createPool(process.env.DATABASE_URL);
+      const pool = createSafeTestPool();
       const staff: string[] = [];
       const ticket = "VISUAL-1842";
       const phone = "+12125550184";

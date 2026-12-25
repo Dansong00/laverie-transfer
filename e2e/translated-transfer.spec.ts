@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
-import { createPool } from "../db/client";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { batchErrors } from "../i18n/batch-errors";
 import { directoryErrors } from "../i18n/directory-errors";
 import { t } from "../i18n";
 import { cleanTransfers, confirmAction, sendPlannedBatch, signIn } from "./transfer-fixtures";
 
 test("Spanish staff screens preserve store, customer, ticket and handoff details", async ({ page, context }) => {
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff: string[] = [];
   const ticket = "SO-" + randomUUID();
   const full = ticket + "-FULL";

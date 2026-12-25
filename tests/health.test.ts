@@ -1,28 +1,17 @@
 import { sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { createPool } from "../db/client";
 import { readHealth } from "../db/health";
+import {
+  setupDisposableTestDatabase,
+  withMissingDrizzleMigrations,
+} from "./helpers/disposable-database";
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is not set. See README.md.");
-}
-
-const pool = createPool(databaseUrl, { max: 2 });
+const pool = setupDisposableTestDatabase("health_test");
 const db = drizzle(pool);
 const migrationsFolder = "./drizzle";
-
-beforeAll(async () => {
-  await migrate(db, { migrationsFolder });
-});
-
-afterAll(async () => {
-  await migrate(db, { migrationsFolder });
-  await pool.end();
-});
 
 test("reads SELECT 1 and the applied migration version from Postgres", async () => {
   const migrations = readMigrationFiles({ migrationsFolder });
@@ -58,45 +47,14 @@ test("reads SELECT 1 and the applied migration version from Postgres", async () 
 });
 
 test("reports the database up with no migration version before migrations exist", async () => {
-  const saved = rowsOf(
-    await db.execute(sql`
-      select id, hash, created_at
-      from drizzle.__drizzle_migrations
-      order by id
-    `),
-  );
-  await db.execute(sql`drop schema if exists drizzle cascade`);
-  try {
+  await withMissingDrizzleMigrations(pool, async () => {
     const report = await readHealth(db);
     expect(report).toEqual({
       ok: true,
       database: "up",
       migrationVersion: null,
     });
-  } finally {
-    await db.execute(sql`create schema if not exists drizzle`);
-    await db.execute(sql`
-      create table if not exists drizzle.__drizzle_migrations (
-        id serial primary key,
-        hash text not null,
-        created_at bigint
-      )
-    `);
-    for (const row of saved) {
-      const id = Number(row.id);
-      const createdAt = Number(row.created_at);
-      await db.execute(sql`
-        insert into drizzle.__drizzle_migrations (id, hash, created_at)
-        values (${id}, ${String(row.hash)}, ${createdAt})
-      `);
-    }
-    await db.execute(sql`
-      select setval(
-        pg_get_serial_sequence('drizzle.__drizzle_migrations', 'id'),
-        (select max(id) from drizzle.__drizzle_migrations)
-      )
-    `);
-  }
+  });
 });
 
 test("reports the database down when Postgres refuses the connection", async () => {
@@ -116,23 +74,3 @@ test("reports the database down when Postgres refuses the connection", async () 
   }
 });
 
-function rowsOf(result: unknown): Record<string, unknown>[] {
-  if (Array.isArray(result)) {
-    return result.filter((row) => row && typeof row === "object") as Record<
-      string,
-      unknown
-    >[];
-  }
-  if (
-    result &&
-    typeof result === "object" &&
-    "rows" in result &&
-    Array.isArray(result.rows)
-  ) {
-    return result.rows.filter((row) => row && typeof row === "object") as Record<
-      string,
-      unknown
-    >[];
-  }
-  return [];
-}

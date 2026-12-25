@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { createPool } from "../db/client";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { batchErrors } from "../i18n/batch-errors";
 import { t } from "../i18n";
 import { en } from "../i18n/en";
@@ -14,7 +14,7 @@ async function contrast(page: Page) {
 }
 
 test("Round 3 move-back, dock, history and return hint", async ({ page, context }) => {
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff: string[] = [];
   const first = "R3-2401";
   const second = "R3-2402";
@@ -139,7 +139,7 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
 });
 
 test("a stale move-back shows the error inside the sheet and refresh recovers", async ({ page, context }) => {
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff: string[] = [];
   const ticket = "R3-409";
   await page.setViewportSize({ width: 390, height: 844 });
@@ -186,7 +186,7 @@ test("a stale move-back shows the error inside the sheet and refresh recovers", 
 });
 
 test("an order sheet still closes while a change is uncertain", async ({ page, context }) => {
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff: string[] = [];
   const ticket = "R3-UNCERTAIN";
   await page.setViewportSize({ width: 390, height: 844 });

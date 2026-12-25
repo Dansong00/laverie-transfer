@@ -1,7 +1,7 @@
 import { confirmAction } from "./transfer-fixtures";
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { createPool } from "../db/client";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { t } from "../i18n";
 import { en } from "../i18n/en";
 
@@ -9,7 +9,7 @@ test("staff can recover a saved plan after a lost response, edit it and release 
   page,
   context,
 }) => {
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff = randomUUID(),
     session = randomUUID();
   const numbers = ["S8-BROWSER-1", "S8-BROWSER-2"];
