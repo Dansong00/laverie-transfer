@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint .",
     "knip": "knip",
+    "check:dead-code": "knip",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",

@@ -12,7 +12,7 @@ import { advanceAtStore, isStoreAction } from "./processing";
 import { changeContents, type Confirmation } from "./contents";
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
-export type PlannedMemberSnapshot = {
+type PlannedMemberSnapshot = {
   orderNumber: string;
   dueAt: string | null;
   customerFirstName: string | null;
