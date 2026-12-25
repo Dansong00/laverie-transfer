@@ -4,7 +4,7 @@ import type { StoreId } from "../db/stores";
 import { batches, batchOrders, centsOrders, handoffs, operations, staff, type BoardSectionChoice } from "../db/schema";
 
 import { correctionReason, listEmptyCorrections } from "./corrections";
-import { travelPhases } from "./phases";
+import { cardActionFor, deriveBatchState, displayPhaseForSection, type CardAction } from "./batch-state";
 import { receiptRecorded, travelPhase } from "./processing";
 
 export type Section = BoardSectionChoice;
@@ -13,39 +13,26 @@ type Batch = typeof batches.$inferSelect;
 type Counts = Record<string, number>;
 
 function summarize(batch: Batch, phaseCounts: Counts, received: boolean) {
-  const total = Object.values(phaseCounts).reduce((a, b) => a + b, 0);
-  const ready = phaseCounts.ready_for_return ?? 0;
-  let section: Section | null;
-  if (batch.cancelledAt) section = null;
-  else if (!total)
-    section = batch.contentsChanged
-      ? received
-        ? "received"
-        : "arriving"
-      : batch.contentsConfirmedAt
-        ? null
-        : "planned";
-  else if (phaseCounts.planned) section = "planned";
-  else if (phaseCounts.sent) section = "arriving";
-  else if (ready === total) section = "ready_for_return";
-  else if (phaseCounts.processing) section = "processing";
-  else if (phaseCounts.received) section = "received";
-  else if (phaseCounts.return_sent) section = "returning";
-  else if (phaseCounts.returned) section = "recently_returned";
-  else section = null;
-  const derivedPhase =
-    travelPhases.find((phase) => phaseCounts[phase] > 0) ?? (section === "planned" ? "planned" : null);
+  const state = deriveBatchState({
+    cancelledAt: batch.cancelledAt,
+    contentsChanged: batch.contentsChanged,
+    contentsConfirmedAt: batch.contentsConfirmedAt,
+    origin: batch.origin,
+    destination: batch.destination,
+    phaseCounts,
+    received,
+  });
   return {
-    derivedPhase,
+    derivedPhase: state.derivedPhase,
     id: batch.id,
     origin: batch.origin,
     destination: batch.destination,
     version: batch.version,
     contentsChanged: batch.contentsChanged,
-    section,
+    section: state.section,
     phaseCounts,
-    total,
-    ready,
+    total: state.total,
+    ready: state.ready,
     createdBy: batch.createdBy,
     createdAt: batch.createdAt,
   };
@@ -59,7 +46,7 @@ type CardActivity = {
   action: string;
 };
 type Summary = ReturnType<typeof summarize>;
-type BoardCard = Omit<Summary, "section"> & { section: Section | null };
+type BoardCard = Omit<Summary, "section"> & { section: Section | null; cardAction: CardAction | null };
 
 const recentlyReturnedDays = 7;
 
@@ -97,7 +84,13 @@ export async function listBatchesForStore(store: StoreId) {
     if (!card.section) continue;
     // In transit, the origin sees Sent and the destination still sees Arriving.
     if (card.section === "arriving" && (phases.sent ?? 0) > 0 && card.origin === store && card.destination !== store) {
-      cards.push({ ...card, section: "sent" });
+      const section = "sent" as const;
+      cards.push({
+        ...card,
+        section,
+        derivedPhase: displayPhaseForSection(section),
+        cardAction: cardActionFor(section, { ...card, store }),
+      });
       continue;
     }
     if (card.section === "planned" && card.origin !== store) continue;
@@ -108,7 +101,7 @@ export async function listBatchesForStore(store: StoreId) {
       card.destination !== store
     )
       continue;
-    cards.push(card);
+    cards.push({ ...card, cardAction: cardActionFor(card.section, { ...card, store }) });
   }
   return withActivity(cards);
 }
@@ -192,13 +185,15 @@ export async function getBatch(batchId: string) {
       const emptyCorrections = await listEmptyCorrections(tx, batchId);
       const phases: Counts = {};
       for (const { membership } of orders) phases[membership.phase] = (phases[membership.phase] ?? 0) + 1;
+      const summary = summarize(batch, phases, travel === "received");
       return {
         batch,
         orders,
         history,
         emptyCorrections,
         travel,
-        ...summarize(batch, phases, travel === "received"),
+        ...summary,
+        cardAction: cardActionFor(summary.section, summary),
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },

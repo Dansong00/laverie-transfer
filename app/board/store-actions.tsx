@@ -23,7 +23,7 @@ export function useBoardChanges() {
 export function BoardChanges({ staffId, store, children, locale, batchId, replayed }: {
   locale: Locale; staffId: string; store: StoreId; children: ReactNode; batchId?: string; replayed: boolean;
 }) {
-  const changes = useBatchChange(staffId, store, locale);
+  const changes = useBatchChange(staffId, store, locale, batchId);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     const key = `board-saved:${staffId}:${store}`;
@@ -49,24 +49,36 @@ export function BoardChanges({ staffId, store, children, locale, batchId, replay
 
 type ConfirmOrder = { number: string; name: string; phase: string };
 
+function commandIdentity(command: { batchId: string; expectedVersion: number; kind: string; action?: string; orderKeys?: { orderNumber: string }[] }) {
+  const orders = command.orderKeys?.map((order) => order.orderNumber).join(",") ?? "";
+  return `${command.kind}:${command.action ?? ""}:${command.batchId}:${command.expectedVersion}:${orders}`;
+}
+
 export function StoreButton({ command, label, outline = false, className = "", prompt, orders }: {
   command: StoreAction; label: string; outline?: boolean; className?: string; prompt?: string; orders?: ConfirmOrder[];
 }) {
   const { locale, submit, uncertain, busy } = useBoardChanges();
-  const [open, setOpen] = useState(false);
+  const [locked, setLocked] = useState<null | {
+    command: StoreAction;
+    label: string;
+    prompt: string;
+    orders?: ConfirmOrder[];
+  }>(null);
   const disabled = uncertain || busy;
+  const livePrompt = prompt ?? t(locale, "boardConfirmAction", { action: label, id: command.batchId });
+  const dialog = locked && commandIdentity(locked.command) === commandIdentity(command) ? locked : null;
   return <>
-    <button className={`${outline ? "btn btn-outline" : "btn"} ${className}`.trim()} type="button" disabled={disabled} onClick={() => setOpen(true)}>{label}</button>
-    {open && <ConfirmSheet open title={label} prompt={prompt ?? t(locale, "boardConfirmAction", { action: label, id: command.batchId })}
-      disabled={disabled} cancelLabel={t(locale, "cancel")} onClose={() => setOpen(false)}
-      onConfirm={() => { if (!disabled) void submit(command); }}>
-      {orders && <ul className="cf-list">{orders.map(order => <li key={order.number}>
+    <button className={`${outline ? "btn btn-outline" : "btn"} ${className}`.trim()} type="button" disabled={disabled} onClick={() => setLocked({ command, label, prompt: livePrompt, orders })}>{label}</button>
+    {dialog && <ConfirmSheet open title={dialog.label} prompt={dialog.prompt}
+      disabled={disabled} cancelLabel={t(locale, "cancel")} onClose={() => setLocked(null)}
+      onConfirm={() => { if (!disabled) void submit(dialog.command); }}>
+      {dialog.orders && <ul className="cf-list">{dialog.orders.map(order => <li key={order.number}>
         <OrderNumber className="cf-num" value={order.number} />
         <span className="cf-nm"><b>{order.name}</b></span>
         <span className={`badge badge-${order.phase === "ready_for_return" ? "ready" : order.phase.replaceAll("_", "-")}`}>{phaseLabel(locale, order.phase)}</span>
       </li>)}</ul>}
-      {!orders && "orderKeys" in command && <ul className="confirm-orders">
-        {command.orderKeys.map(order => <li key={order.orderNumber}><OrderNumber value={order.orderNumber} /></li>)}
+      {!dialog.orders && "orderKeys" in dialog.command && <ul className="confirm-orders">
+        {dialog.command.orderKeys.map(order => <li key={order.orderNumber}><OrderNumber value={order.orderNumber} /></li>)}
       </ul>}
     </ConfirmSheet>}
   </>;
@@ -76,10 +88,14 @@ export function TravelCorrection({ command, label }: {
   command: Omit<Extract<PhaseCorrection, { kind: "correctTravelPhase" }>, "reason">; label: string;
 }) {
   const { locale, uncertain, busy, submit } = useBoardChanges();
-  const [open, setOpen] = useState(false);
+  const [locked, setLocked] = useState<null | {
+    command: Omit<Extract<PhaseCorrection, { kind: "correctTravelPhase" }>, "reason">;
+    label: string;
+  }>(null);
+  const dialog = locked && commandIdentity(locked.command) === commandIdentity(command) ? locked : null;
   return <>
-    <button className="btn btn-outline" disabled={uncertain || busy} onClick={() => setOpen(true)}>{label}</button>
-    {open && <StepBackSheet locale={locale} title={label} description={t(locale, "boardConfirmAction", { action: label, id: command.batchId })}
-      disabled={uncertain || busy} onClose={() => setOpen(false)} onSave={reason => { setOpen(false); void submit({ ...command, reason }); }} />}
+    <button className="btn btn-outline" disabled={uncertain || busy} onClick={() => setLocked({ command, label })}>{label}</button>
+    {dialog && <StepBackSheet locale={locale} title={dialog.label} description={t(locale, "boardConfirmAction", { action: dialog.label, id: dialog.command.batchId })}
+      disabled={uncertain || busy} onClose={() => setLocked(null)} onSave={reason => { const current = dialog.command; setLocked(null); void submit({ ...current, reason }); }} />}
   </>;
 }

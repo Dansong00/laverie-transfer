@@ -1,27 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
-import { displayCustomerName } from "../../cents/customer-display";
 import { cancelBody, dockHint, knownBags, sendConfirm } from "../../i18n/batch-copy";
 import { t, type Locale } from "../../i18n";
-import { dueLabel, isOverdue, sortEligible } from "../../i18n/dates";
+import { isOverdue, sortEligible } from "../../i18n/dates";
 import type { StoreId } from "../../db/stores";
 import { plannedRemovalNote } from "../../transfer/removal-note";
+import { pendingBatchPrefix, readPendingOperation } from "../batch-pending";
+import { retryEditorAction, type FailedEditorAction } from "../editor-retry";
+import { refreshPlanMembers, type PlanMember } from "../plan-membership";
 import type { PlannedMemberResult } from "../use-batch-change";
 import { BackButton } from "../ui/back-button";
 import { OrderNumber } from "../ui/order-number";
 import { Sheet } from "../ui/sheet";
 import { useBatchChange } from "../use-batch-change";
 
-export type PlanOrder = {
-  orderNumber: string;
-  primary: string;
-  secondary: string;
-  due: string;
-  dueAt: string | null;
-  bags: number | null;
-  detergent: boolean;
-};
+export type PlanOrder = PlanMember;
 
 type Change = { add: string[]; remove: { orderNumber: string; note: string }[] };
 
@@ -32,22 +26,19 @@ function picksKey(staffId: string, batchId: string) {
 }
 
 function readStoredUpdate(prefix: string, batchId: string) {
-  let keys: string[] = [];
-  try { keys = Object.keys(localStorage); } catch { return null; }
-  for (const key of keys) {
-    if (!key.startsWith(prefix)) continue;
-    try {
-      const raw = localStorage.getItem(key);
-      const body = raw ? JSON.parse(raw) as { kind?: unknown; batchId?: unknown; add?: unknown; remove?: unknown } : null;
-      if (!body || body.kind !== "updateBatch" || body.batchId !== batchId) continue;
-      const add = Array.isArray(body.add) ? body.add.filter((id): id is string => typeof id === "string") : [];
-      const remove = Array.isArray(body.remove)
-        ? body.remove.filter((item): item is { orderNumber: string } => Boolean(item) && typeof item === "object" && typeof (item as { orderNumber?: unknown }).orderNumber === "string")
-        : [];
-      return { key, raw, add, remove };
-    } catch { /* A damaged saved operation is left for the normal recovery banner. */ }
+  try {
+    const pending = readPendingOperation(localStorage, prefix);
+    if (pending.status !== "ok") return null;
+    const body = pending.command;
+    if (body.kind !== "updateBatch" || body.batchId !== batchId) return null;
+    const add = Array.isArray(body.add) ? body.add.filter((id): id is string => typeof id === "string") : [];
+    const remove = Array.isArray(body.remove)
+      ? body.remove.filter((item): item is { orderNumber: string } => Boolean(item) && typeof item === "object" && typeof (item as { orderNumber?: unknown }).orderNumber === "string")
+      : [];
+    return { key: pending.key, raw: pending.raw, add, remove };
+  } catch {
+    return null;
   }
-  return null;
 }
 
 const pickListeners = new Set<() => void>();
@@ -119,7 +110,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   members: PlanOrder[];
   eligible: PlanOrder[];
 }) {
-  const { busy, message, uncertain, submit } = useBatchChange(staffId, origin, locale);
+  const { busy, message, uncertain, submit } = useBatchChange(staffId, origin, locale, plan.id);
   const [members, setMembers] = useState(initialMembers);
   const [picker, setPicker] = useState(false);
   const [canceling, setCanceling] = useState(false);
@@ -133,6 +124,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   const version = useRef(plan.version);
   const committed = useRef(initialMembers);
   const failed = useRef<Change | null>(null);
+  const failedAction = useRef<FailedEditorAction | null>(null);
   const pendingView = useRef<PlanOrder[] | null>(null);
   const known = useMemo(() => {
     const map = new Map<string, PlanOrder>();
@@ -160,7 +152,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   }
   const swipe = useSwipeClose(closePicker);
   const orderSwipe = useSwipeClose(() => setOpened(null));
-  const storagePrefix = `planned-batch:${staffId}:${origin}:`;
+  const storagePrefix = pendingBatchPrefix(staffId, origin, plan.id);
 
   useEffect(() => {
     let active = true;
@@ -225,25 +217,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   }
 
   function membershipFrom(rows: PlannedMemberResult[] | undefined, fallback: PlanOrder[]) {
-    if (!rows) return fallback;
-    return byNumber(rows.map((row) => {
-      const existing = known.get(row.orderNumber);
-      if (existing) return existing;
-      const name = displayCustomerName({
-        firstName: row.customerFirstName,
-        lastName: row.customerLastName,
-        lastInitial: row.customerLastInitial,
-      });
-      return {
-        orderNumber: row.orderNumber,
-        primary: name.primary,
-        secondary: name.secondary,
-        due: dueLabel(locale, row.dueAt ? new Date(row.dueAt) : null),
-        dueAt: row.dueAt,
-        bags: null,
-        detergent: row.isPersonalDetergent === true,
-      };
-    }));
+    return refreshPlanMembers(rows, known, locale, fallback);
   }
 
   function applyMembership(base: PlanOrder[], change: { add: string[]; remove: { orderNumber: string }[] }) {
@@ -263,6 +237,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   async function persist(change: Change, next: PlanOrder[]) {
     pendingView.current = next;
     failed.current = change;
+    failedAction.current = null;
     setSave("saving");
     const outcome = await submit({
       kind: "updateBatch",
@@ -285,6 +260,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     committed.current = resolved;
     setMembers(resolved);
     failed.current = null;
+    failedAction.current = null;
     pendingView.current = null;
     setSave("saved");
     return resolved;
@@ -380,6 +356,24 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       }
       return;
     }
+    if (failedAction.current) {
+      if (conflictVersion.current) {
+        failedAction.current = { ...failedAction.current, expectedVersion: conflictVersion.current };
+        version.current = conflictVersion.current;
+      }
+      setSave("saving");
+      const outcome = await retryEditorAction({
+        uncertain: false,
+        failed: failedAction.current,
+        submit,
+      });
+      if (!outcome.ok) {
+        if ("pending" in outcome && outcome.pending) return;
+        if ("version" in outcome && typeof outcome.version === "number") conflictVersion.current = outcome.version;
+        setSave("error");
+      }
+      return;
+    }
     const change = failed.current;
     const next = pendingView.current;
     if (!change || !next) return;
@@ -393,6 +387,8 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     if (!members.length || shown === "saving") return;
     setConfirming(false);
     commitToast();
+    failed.current = null;
+    pendingView.current = null;
     setSave("saving");
     const outcome = await submit({
       kind: "runAction",
@@ -401,13 +397,24 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       batchId: plan.id,
       expectedVersion: version.current,
     });
-    if (!outcome.ok && !outcome.pending) setSave("error");
+    if (!outcome.ok && !outcome.pending) {
+      if (typeof outcome.version === "number") conflictVersion.current = outcome.version;
+      failedAction.current = {
+        kind: "send",
+        origin,
+        batchId: plan.id,
+        expectedVersion: conflictVersion.current ?? version.current,
+      };
+      setSave("error");
+    }
   }
 
   async function confirmCancel() {
     if (shown === "saving") return;
     setCanceling(false);
     commitToast();
+    failed.current = null;
+    pendingView.current = null;
     setSave("saving");
     const outcome = await submit({
       kind: "deleteBatch",
@@ -415,7 +422,16 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       batchId: plan.id,
       expectedVersion: version.current,
     });
-    if (!outcome.ok && !outcome.pending) setSave("error");
+    if (!outcome.ok && !outcome.pending) {
+      if (typeof outcome.version === "number") conflictVersion.current = outcome.version;
+      failedAction.current = {
+        kind: "cancel",
+        origin,
+        batchId: plan.id,
+        expectedVersion: conflictVersion.current ?? version.current,
+      };
+      setSave("error");
+    }
   }
 
   const count = members.length;

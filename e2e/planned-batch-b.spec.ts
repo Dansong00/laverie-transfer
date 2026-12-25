@@ -392,9 +392,13 @@ test("a recovered undo stays on the batch that lost the removal", async ({ page,
     if (!stored?.key || !stored.body?.includes(`"batchId":"${plan.batch}"`)) throw new Error("stored removal missing");
     await page.goto(`/orders?store=soho&batch=${encodeURIComponent(other)}`);
     await expect(page.getByRole("heading", { name: other, exact: true })).toBeVisible();
-    await expect(page.getByText(en.previousUnconfirmed)).toBeVisible();
+    await expect(page.getByText(en.previousUnconfirmed)).toHaveCount(0);
     await expect(page.locator(".rb-toast")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) })).toBeEnabled();
     expect(await page.evaluate((key) => localStorage.getItem(key), stored.key)).toBe(stored.body);
+    await page.goto(`/orders?store=soho&batch=${encodeURIComponent(plan.batch)}`);
+    await expect(page.getByRole("heading", { name: plan.batch, exact: true })).toBeVisible();
+    await expect(page.getByText(en.previousUnconfirmed)).toBeVisible();
   } finally {
     await page.unroute("**/api/batches");
     await plan.cleanup();
