@@ -47,6 +47,7 @@ export const en = {
   retryToFinish: "Still unconfirmed. Retry to check and finish this change.",
   retryToCheck: "Not confirmed yet. Retry to check this change.",
   previousUnconfirmed: "A previous batch change is unconfirmed. Checking it can finish the save.",
+  storageUnavailable: "Browser storage is unavailable or full, so this change was not sent. Free space or allow storage, then try again.",
   boardLoading: "Loading transfer board…",
   boardBackToStore: "Back to {store} board",
   boardCreateTransfer: "Create Transfer",

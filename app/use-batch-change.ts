@@ -4,8 +4,18 @@ import { t, type Locale } from "../i18n";
 import { translateApiError } from "../i18n/api-errors";
 import type { StoreId } from "../db/stores";
 import type { BatchChange } from "../transfer/commands";
+import {
+  clearPendingOperation,
+  migrateLegacyPendingOperations,
+  openPendingStorage,
+  pendingBatchPrefix,
+  pendingStorePrefix,
+  persistOutgoingChange,
+  readPendingOperation,
+  recoverPendingOperations,
+} from "./batch-pending";
 
-function canCheck(command: BatchChange) {
+function canCheck(command: { kind?: unknown }) {
   return (
     command.kind === "runAction" ||
     command.kind === "correctTravelPhase" ||
@@ -13,6 +23,15 @@ function canCheck(command: BatchChange) {
     command.kind === "confirmContents" ||
     command.kind === "correctSentMembership"
   );
+}
+
+function browserStorage() {
+  return openPendingStorage(() => window.localStorage);
+}
+
+function commandBatchId(change?: BatchChange, fallback?: string) {
+  if (change && "batchId" in change && typeof change.batchId === "string") return change.batchId;
+  return fallback;
 }
 
 export type PlannedMemberResult = {
@@ -27,12 +46,13 @@ export type BatchSubmitResult =
   | { ok: true; version: number; batchId: string; replayed: boolean; sent: boolean; cancelled: boolean; members?: PlannedMemberResult[] }
   | { ok: false; pending?: boolean; code?: string; version?: number };
 
-export function useBatchChange(staffId: string, origin: StoreId, locale: Locale) {
+export function useBatchChange(staffId: string, origin: StoreId, locale: Locale, batchId?: string) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const pending = useRef(false);
-  const prefix = `planned-batch:${staffId}:${origin}:`;
+  const storePrefix = pendingStorePrefix(staffId, origin);
+  const scopedPrefix = batchId ? pendingBatchPrefix(staffId, origin, batchId) : storePrefix;
 
   const submit = useCallback(
     async (change?: BatchChange, checkOnly = false, stay = false): Promise<BatchSubmitResult> => {
@@ -40,24 +60,57 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
       pending.current = true;
       let navigating = false;
       try {
-        const outstanding = Object.keys(localStorage).find((item) => item.startsWith(prefix));
-        if (change && outstanding) {
+        const storage = browserStorage();
+        if (!storage) {
+          setUncertain(false);
+          setMessage(t(locale, "storageUnavailable"));
+          return { ok: false };
+        }
+        migrateLegacyPendingOperations(storage, storePrefix);
+        const slot = commandBatchId(change, batchId) ?? (change?.kind === "createBatch" ? "new" : undefined);
+        const prefix = slot ? pendingBatchPrefix(staffId, origin, slot) : scopedPrefix;
+        const outstanding = readPendingOperation(storage, prefix);
+        if (outstanding.status === "corrupt") {
+          setUncertain(false);
+          setMessage(t(locale, "previousUnconfirmed"));
+          return { ok: false };
+        }
+        if (change && outstanding.status === "ok") {
           setUncertain(true);
           setMessage(t(locale, "checkBeforeAnother"));
           return { ok: false };
         }
-        const key = outstanding ?? prefix + crypto.randomUUID();
+        const writePrefix = pendingBatchPrefix(staffId, origin, slot ?? "new");
+        const key =
+          outstanding.status === "ok" ? outstanding.key : writePrefix + crypto.randomUUID();
+        const operationPrefix = outstanding.status === "ok"
+          ? key.slice(0, key.lastIndexOf(":") + 1)
+          : writePrefix;
         const body = change
-          ? JSON.stringify({ operationId: key.slice(prefix.length), ...change })
-          : localStorage.getItem(key);
+          ? JSON.stringify({ operationId: key.slice(operationPrefix.length), ...change })
+          : outstanding.status === "ok"
+            ? outstanding.raw
+            : storage.getItem(key);
         if (!body) {
           setUncertain(false);
           setMessage("");
           return { ok: false };
         }
-        const command = JSON.parse(body);
+        let command: { kind?: unknown };
+        try {
+          command = JSON.parse(body) as { kind?: unknown };
+        } catch {
+          clearPendingOperation(storage, key);
+          setUncertain(false);
+          setMessage(t(locale, "previousUnconfirmed"));
+          return { ok: false };
+        }
         const autoCheck = canCheck(command);
-        if (change) localStorage.setItem(key, body);
+        if (change && !persistOutgoingChange(storage, key, body)) {
+          setUncertain(false);
+          setMessage(t(locale, "storageUnavailable"));
+          return { ok: false };
+        }
         setBusy(true);
         async function request(statusOnly: boolean) {
           const response = await fetch(statusOnly ? "/api/batches?check=1" : "/api/batches", {
@@ -86,13 +139,13 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
         }
         if (response.status === 401) {
           // A status check can follow a committed write even when the initial response was lost.
-          if (change && !checkOnly) localStorage.removeItem(key);
+          if (change && !checkOnly) clearPendingOperation(storage, key);
           navigating = true;
           window.location.replace("/");
           return { ok: false };
         }
         const result = await response.json();
-        localStorage.removeItem(key);
+        clearPendingOperation(storage, key);
         setUncertain(false);
         if (!response.ok || !result.result || typeof result.result.version !== "number") {
           setMessage(translateApiError(locale, result));
@@ -141,17 +194,25 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
         }
       }
     },
-    [locale, origin, prefix, staffId],
+    [batchId, locale, origin, scopedPrefix, staffId, storePrefix],
   );
 
   useEffect(() => {
     const recovery = window.setTimeout(() => {
-      const key = Object.keys(localStorage).find((item) => item.startsWith(prefix));
-      if (!key) return;
+      const storage = browserStorage();
+      if (!storage) return;
+      migrateLegacyPendingOperations(storage, storePrefix);
+      const recovered = recoverPendingOperations(storage, scopedPrefix);
+      const next = recovered.pending[0];
+      if (!next) {
+        if (recovered.corruptKeys.length) {
+          setUncertain(false);
+          setMessage("");
+        }
+        return;
+      }
       setUncertain(true);
-      const body = localStorage.getItem(key);
-      const command = body && JSON.parse(body);
-      if (command && canCheck(command)) {
+      if (canCheck(next.command)) {
         setMessage(t(locale, "checkingChange"));
         void submit(undefined, true);
       } else {
@@ -159,7 +220,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale)
       }
     }, 0);
     return () => window.clearTimeout(recovery);
-  }, [locale, prefix, submit]);
+  }, [locale, scopedPrefix, storePrefix, submit]);
 
   return { busy, message, setMessage, uncertain, submit };
 }

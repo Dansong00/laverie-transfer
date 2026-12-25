@@ -21,7 +21,7 @@ function actorTime(locale: Locale, name: string, time: string) {
 export function BatchCard({ card, store, locale }: { card: Card; store: StoreId; locale: Locale }) {
   const detailHref = `/board?store=${store}&batch=${encodeURIComponent(card.id)}`;
   const editorHref = `/orders?store=${store}&batch=${encodeURIComponent(card.id)}`;
-  const plannedHere = card.section === "planned" && card.origin === store;
+  const plannedHere = card.cardAction === "edit";
   const href = plannedHere ? editorHref : detailHref;
   const phase = card.derivedPhase ?? "planned";
   const origin = card.origin as StoreId;
@@ -59,11 +59,11 @@ export function BatchCard({ card, store, locale }: { card: Card; store: StoreId;
         {Array.from({ length: card.total }, (_, index) => <i key={index} className={index < card.ready ? "on" : undefined} />)}
       </div>
     </div>}
-    {plannedHere && <Link className="btn btn-outline bt-act" href={editorHref}>
+    {card.cardAction === "edit" && <Link className="btn btn-outline bt-act" href={editorHref}>
       {t(locale, "boardEditPlan")}
     </Link>}
-    {card.section === "arriving" && destination === store && <StoreButton outline className="bt-act" label={t(locale, "boardReceive")} command={{ ...command, action: "receive" }} />}
-    {card.section === "ready_for_return" && destination === store && !card.contentsChanged && <StoreButton outline className="bt-act" label={t(locale, "boardSendReturn")} command={{ ...command, action: "sendReturn" }} />}
-    {card.section === "returning" && origin === store && <StoreButton outline className="bt-act" label={t(locale, "boardAcknowledgeReturn")} command={{ ...command, action: "acknowledgeReturn" }} />}
+    {card.cardAction === "receive" && <StoreButton outline className="bt-act" label={t(locale, "boardReceive")} command={{ ...command, action: "receive" }} />}
+    {card.cardAction === "sendReturn" && <StoreButton outline className="bt-act" label={t(locale, "boardSendReturn")} command={{ ...command, action: "sendReturn" }} />}
+    {card.cardAction === "acknowledgeReturn" && <StoreButton outline className="bt-act" label={t(locale, "boardAcknowledgeReturn")} command={{ ...command, action: "acknowledgeReturn" }} />}
   </li>;
 }
