@@ -9,6 +9,7 @@ import { getBatch, listBatchesForStore } from "../transfer/board";
 import { contentsHistory, sentBatchesAt } from "../transfer/contents";
 import { boardSectionChoices, boardSections } from "../db/schema";
 import { getStaffLocale, getStaffPreferences, sentHiddenMarker, updateStaffLocale, updateStaffPreferences } from "../staff/preferences";
+import { truncateCentsFixtures } from "./helpers/disposable-database";
 import { setupStaffTestDatabase } from "./helpers/staff-database";
 
 const pool = setupStaffTestDatabase();
@@ -33,7 +34,7 @@ beforeEach(async () => {
   const staff = await account("+12125550120");
   token = staff.token;
   staffId = staff.id;
-  await pool.query("truncate cents_orders, batch_counters cascade");
+  await truncateCentsFixtures(pool);
   await pool.query(`insert into cents_orders(store_id,order_number,status,source,created_at,updated_at)
     select 'soho', n::text,'SUBMITTED','webhook',now(),now() from generate_series(1,5) n`);
 });

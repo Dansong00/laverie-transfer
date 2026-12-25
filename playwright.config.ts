@@ -3,13 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { loadLocalEnv } from "./db/load-env.mjs";
+import { requireSafeTestDatabaseUrl } from "./tests/helpers/safe-test-database";
 
 loadLocalEnv();
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is not set. See README.md.");
-}
+const databaseUrl = requireSafeTestDatabaseUrl();
 
 // Workers inherit this run's inbox path. Only the test server writes to it.
 process.env.LAVERIE_TEST_INBOX ??= join(tmpdir(), `laverie-sms-${randomUUID()}`);

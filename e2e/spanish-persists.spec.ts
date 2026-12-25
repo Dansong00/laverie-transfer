@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { createPool } from "../db/client";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { t } from "../i18n";
 import { cleanTransfers, signIn } from "./transfer-fixtures";
 
@@ -9,7 +9,7 @@ test("Spanish stays on the board, batch detail, and profile after reload and a n
   page, context, browser, baseURL,
 }) => {
   test.setTimeout(60_000);
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff: string[] = [];
   const ticket = "ES-" + randomUUID();
   const phone = "+12125550178";

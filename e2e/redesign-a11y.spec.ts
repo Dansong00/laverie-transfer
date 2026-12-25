@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { createPool } from "../db/client";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { t } from "../i18n";
 import { cleanTransfers, sendPlannedBatch, signIn } from "./transfer-fixtures";
 
@@ -40,7 +40,7 @@ test("sign-in uses the darker ink orange, 56px buttons and passing contrast", as
 
 for (const width of [320, 390, 1024]) {
   test(`redesigned board, batch and orders pass contrast at ${width}px`, async ({ page, context }) => {
-    const pool = createPool(process.env.DATABASE_URL);
+    const pool = createSafeTestPool();
     const staff: string[] = [];
     const ticket = "AXE-" + width;
     await page.setViewportSize({ width, height: 900 });

@@ -3,15 +3,22 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, vi } from "vitest";
 import * as client from "../../db/client";
+import {
+  assertSafeTestDatabaseUrl,
+  requireSafeTestDatabaseUrl,
+} from "./safe-test-database";
 
 export function setupCentsTestDatabase() {
-  const parent = client.createPool(process.env.DATABASE_URL);
+  const parentUrl = requireSafeTestDatabaseUrl();
+  const parent = client.createPool(parentUrl);
   const name = "cents_test_" + randomUUID().replaceAll("-", "");
-  const url = new URL(process.env.DATABASE_URL!);
+  const url = new URL(parentUrl);
   url.pathname = "/" + name;
   url.searchParams.delete("dbname");
   url.searchParams.delete("database");
-  const pool = client.createPool(url.toString());
+  const childUrl = url.toString();
+  assertSafeTestDatabaseUrl(childUrl);
+  const pool = client.createPool(childUrl);
   let created = false;
   beforeAll(async () => {
     await parent.query(`CREATE DATABASE "${name}"`);
@@ -20,7 +27,7 @@ export function setupCentsTestDatabase() {
     if (rows[0].name !== name) throw new Error("Expected a disposable Cents test database");
     const db = drizzle(pool);
     await migrate(db, { migrationsFolder: "./drizzle" });
-    vi.stubEnv("DATABASE_URL", url.toString()); // Importer subprocesses use the same private database.
+    vi.stubEnv("DATABASE_URL", childUrl); // Importer subprocesses use the same private database.
     vi.spyOn(client, "getDb").mockReturnValue(db);
   });
   beforeEach(async () => {

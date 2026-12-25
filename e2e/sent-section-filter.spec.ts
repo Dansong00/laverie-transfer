@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createPool } from "../db/client";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { t, type Locale } from "../i18n";
 import { en } from "../i18n/en";
 import { cleanTransfers, signIn } from "./transfer-fixtures";
@@ -18,7 +18,7 @@ function filterLabels(locale: Locale) {
 }
 
 test("Sent can be hidden from the board section filter and stays in lifecycle order", async ({ page, context }) => {
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff: string[] = [];
   await page.setViewportSize({ width: 390, height: 844 });
   try {

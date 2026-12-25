@@ -154,6 +154,82 @@ const laverie = {
         };
       },
     },
+    "safe-test-database": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          useSafeHelper:
+            "Tests must not read process.env.DATABASE_URL directly. Call requireSafeTestDatabaseUrl() or createSafeTestPool() from tests/helpers/safe-test-database, or setupDisposableTestDatabase() from tests/helpers/disposable-database.",
+          noDirectReset:
+            "Tests must not drop or truncate schemas or tables directly. Reset data through setupDisposableTestDatabase() or another helper in tests/helpers/ so destructive SQL stays behind assertSafeTestDatabaseUrl().",
+        },
+      },
+      create(context) {
+        const filename = context.filename.replaceAll("\\", "/");
+        const inTests = filename.includes("/tests/") || filename.includes("/e2e/");
+        const inPlaywright = filename.endsWith("/playwright.config.ts");
+        if (!inTests && !inPlaywright) return {};
+        const inHelper = filename.includes("/tests/helpers/");
+        const readsDatabaseUrl =
+          filename.endsWith("/tests/helpers/safe-test-database.ts");
+
+        function reportDatabaseUrl(node) {
+          if (readsDatabaseUrl) return;
+          context.report({ node, messageId: "useSafeHelper" });
+        }
+
+        function sqlText(node) {
+          if (node.type === "Literal" && typeof node.value === "string") return node.value;
+          if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
+            return node.quasis.map((quasi) => quasi.value.cooked ?? "").join("");
+          }
+          return "";
+        }
+
+        function reportReset(node) {
+          if (inHelper) return;
+          const text = sqlText(node);
+          if (/\b(drop\s+(schema|table)|truncate\s+)/i.test(text)) {
+            context.report({ node, messageId: "noDirectReset" });
+          }
+        }
+
+        return {
+          MemberExpression(node) {
+            if (
+              node.computed ||
+              node.object.type !== "MemberExpression" ||
+              node.object.computed ||
+              node.object.object.type !== "Identifier" ||
+              node.object.object.name !== "process" ||
+              node.object.property.type !== "Identifier" ||
+              node.object.property.name !== "env" ||
+              node.property.type !== "Identifier" ||
+              node.property.name !== "DATABASE_URL"
+            ) {
+              if (
+                node.computed &&
+                node.object.type === "MemberExpression" &&
+                !node.object.computed &&
+                node.object.object.type === "Identifier" &&
+                node.object.object.name === "process" &&
+                node.object.property.type === "Identifier" &&
+                node.object.property.name === "env" &&
+                node.property.type === "Literal" &&
+                node.property.value === "DATABASE_URL"
+              ) {
+                reportDatabaseUrl(node);
+              }
+              return;
+            }
+            reportDatabaseUrl(node);
+          },
+          Literal: reportReset,
+          TemplateLiteral: reportReset,
+        };
+      },
+    },
     "require-same-origin-json": {
       meta: {
         type: "problem",
@@ -195,6 +271,7 @@ const eslintConfig = defineConfig([
       "laverie/use-store-name": "error",
       "laverie/use-stores-module": "error",
       "laverie/require-same-origin-json": "error",
+      "laverie/safe-test-database": "error",
     },
   },
 ]);

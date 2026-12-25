@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { createPool } from "../db/client";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { t } from "../i18n";
 import { en } from "../i18n/en";
 import { cleanTransfers, confirmAction, signIn } from "./transfer-fixtures";
@@ -10,7 +10,7 @@ test("two staff see departures across phones, with independent section preferenc
   page,
   context,
 }) => {
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const second = await browser.newContext({ baseURL: "http://127.0.0.1:3000" });
   const ids: string[] = [];
   const tickets = Array.from({ length: 5 }, () => "BOARD-" + randomUUID());
@@ -146,7 +146,7 @@ for (const [origin, destination] of [
     page,
     context,
   }) => {
-    const pool = createPool(process.env.DATABASE_URL);
+    const pool = createSafeTestPool();
     const ids: string[] = [];
     const tickets = ["RETURN-" + randomUUID(), "RETURN-" + randomUUID()];
     try {

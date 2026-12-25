@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createPool } from "../db/client";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { t } from "../i18n";
 import { dueLabel } from "../i18n/dates";
 import { en } from "../i18n/en";
@@ -33,7 +33,7 @@ async function expectOpaque(dialog: Locator) {
 
 test("planned cards open the editor, rows open or remove, and send confirms onto Sent", async ({ page, context }) => {
   test.setTimeout(120_000);
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff: string[] = [];
   const kept = "R5-KEEP";
   const gone = "R5-GONE";
@@ -221,7 +221,7 @@ test("planned cards open the editor, rows open or remove, and send confirms onto
 
 test("Spanish edit copy fits at 320px, including Not saved", async ({ page, context }) => {
   test.setTimeout(120_000);
-  const pool = createPool(process.env.DATABASE_URL);
+  const pool = createSafeTestPool();
   const staff: string[] = [];
   const ticket = "R5-ES";
   const sentTicket = "R5-ES2";

@@ -1,61 +1,11 @@
-import { createPool } from "../db/client";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { findInvariantViolations } from "../scripts/check-invariants.mjs";
+import { setupDisposableTestDatabase } from "./helpers/disposable-database";
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is not set. See README.md.");
-}
-
-const pool = createPool(databaseUrl, { max: 2 });
+const pool = setupDisposableTestDatabase("invariants_test");
 
 const staffId = "11111111-1111-4111-8111-111111111111";
 const operationId = "22222222-2222-4222-8222-222222222222";
-
-beforeAll(async () => {
-  await migrate(drizzle(pool), { migrationsFolder: "./drizzle" });
-});
-
-beforeEach(async () => {
-  await pool.query(`
-    truncate
-      handoffs,
-      batch_orders,
-      operations,
-      batches,
-      batch_counters,
-      staff_preferences,
-      sessions,
-      otp_codes,
-      otp_requests,
-      cents_orders,
-      cents_raw_events,
-      staff
-    restart identity cascade
-  `);
-});
-
-afterAll(async () => {
-  await pool.query(`
-    truncate
-      handoffs,
-      batch_orders,
-      operations,
-      batches,
-      batch_counters,
-      staff_preferences,
-      sessions,
-      otp_codes,
-      otp_requests,
-      cents_orders,
-      cents_raw_events,
-      staff
-    restart identity cascade
-  `);
-  await pool.end();
-});
 
 test("a migrated database has no invariant violations", async () => {
   await expect(findInvariantViolations(pool)).resolves.toEqual([]);
