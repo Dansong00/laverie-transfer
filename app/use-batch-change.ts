@@ -6,11 +6,13 @@ import type { StoreId } from "../db/stores";
 import type { BatchChange } from "../transfer/commands";
 import {
   clearPendingOperation,
+  migrateLegacyPendingOperations,
+  openPendingStorage,
   pendingBatchPrefix,
   pendingStorePrefix,
+  persistOutgoingChange,
   readPendingOperation,
   recoverPendingOperations,
-  writePendingOperation,
 } from "./batch-pending";
 
 function canCheck(command: { kind?: unknown }) {
@@ -24,11 +26,7 @@ function canCheck(command: { kind?: unknown }) {
 }
 
 function browserStorage() {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+  return openPendingStorage(() => window.localStorage);
 }
 
 function commandBatchId(change?: BatchChange, fallback?: string) {
@@ -65,9 +63,10 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
         const storage = browserStorage();
         if (!storage) {
           setUncertain(false);
-          setMessage("");
+          setMessage(t(locale, "storageUnavailable"));
           return { ok: false };
         }
+        migrateLegacyPendingOperations(storage, storePrefix);
         const slot = commandBatchId(change, batchId) ?? (change?.kind === "createBatch" ? "new" : undefined);
         const prefix = slot ? pendingBatchPrefix(staffId, origin, slot) : scopedPrefix;
         const outstanding = readPendingOperation(storage, prefix);
@@ -107,7 +106,11 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
           return { ok: false };
         }
         const autoCheck = canCheck(command);
-        if (change) writePendingOperation(storage, key, body);
+        if (change && !persistOutgoingChange(storage, key, body)) {
+          setUncertain(false);
+          setMessage(t(locale, "storageUnavailable"));
+          return { ok: false };
+        }
         setBusy(true);
         async function request(statusOnly: boolean) {
           const response = await fetch(statusOnly ? "/api/batches?check=1" : "/api/batches", {
@@ -191,13 +194,14 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
         }
       }
     },
-    [batchId, locale, origin, scopedPrefix, staffId],
+    [batchId, locale, origin, scopedPrefix, staffId, storePrefix],
   );
 
   useEffect(() => {
     const recovery = window.setTimeout(() => {
       const storage = browserStorage();
       if (!storage) return;
+      migrateLegacyPendingOperations(storage, storePrefix);
       const recovered = recoverPendingOperations(storage, scopedPrefix);
       const next = recovered.pending[0];
       if (!next) {
@@ -216,7 +220,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
       }
     }, 0);
     return () => window.clearTimeout(recovery);
-  }, [locale, scopedPrefix, submit]);
+  }, [locale, scopedPrefix, storePrefix, submit]);
 
   return { busy, message, setMessage, uncertain, submit };
 }

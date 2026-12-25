@@ -49,6 +49,7 @@ export const es = {
   retryToFinish: "El cambio sigue sin confirmarse. Vuelve a intentarlo para comprobarlo y terminar de guardarlo.",
   retryToCheck: "El cambio aún no se ha confirmado. Vuelve a intentarlo para comprobarlo.",
   previousUnconfirmed: "Hay un cambio anterior del lote sin confirmar. Compruébalo para terminar de guardarlo.",
+  storageUnavailable: "El almacenamiento del navegador no está disponible o está lleno, así que este cambio no se envió. Libera espacio o permite el almacenamiento e inténtalo de nuevo.",
   boardLoading: "Cargando el tablero de traslados…",
   boardBackToStore: "Volver al tablero de {store}",
   boardCreateTransfer: "Crear traslado",

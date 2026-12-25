@@ -6,7 +6,7 @@ import { t, type Locale } from "../../i18n";
 import { isOverdue, sortEligible } from "../../i18n/dates";
 import type { StoreId } from "../../db/stores";
 import { plannedRemovalNote } from "../../transfer/removal-note";
-import { pendingBatchPrefix, readPendingOperation } from "../batch-pending";
+import { migrateLegacyPendingOperations, pendingBatchPrefix, pendingStorePrefix, readPendingOperation } from "../batch-pending";
 import { retryEditorAction, type FailedEditorAction } from "../editor-retry";
 import { refreshPlanMembers, type PlanMember } from "../plan-membership";
 import type { PlannedMemberResult } from "../use-batch-change";
@@ -25,8 +25,9 @@ function picksKey(staffId: string, batchId: string) {
   return `planned-picks:${staffId}:${batchId}`;
 }
 
-function readStoredUpdate(prefix: string, batchId: string) {
+function readStoredUpdate(prefix: string, batchId: string, storePrefix: string) {
   try {
+    migrateLegacyPendingOperations(localStorage, storePrefix);
     const pending = readPendingOperation(localStorage, prefix);
     if (pending.status !== "ok") return null;
     const body = pending.command;
@@ -152,13 +153,14 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   }
   const swipe = useSwipeClose(closePicker);
   const orderSwipe = useSwipeClose(() => setOpened(null));
+  const storePrefix = pendingStorePrefix(staffId, origin);
   const storagePrefix = pendingBatchPrefix(staffId, origin, plan.id);
 
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
       if (!active) return;
-      const stored = readStoredUpdate(storagePrefix, plan.id);
+      const stored = readStoredUpdate(storagePrefix, plan.id, storePrefix);
       const id = stored && stored.add.length === 0 && stored.remove.length === 1 ? stored.remove[0].orderNumber : "";
       if (!id || initialMembers.some((order) => order.orderNumber === id) || !known.has(id)) return;
       setHeld((current) => current.has(id) ? current : new Set(current).add(id));
@@ -168,7 +170,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       active = false;
       window.clearTimeout(timer);
     };
-  }, [initialMembers, known, plan.id, storagePrefix]);
+  }, [initialMembers, known, plan.id, storagePrefix, storePrefix]);
 
   useEffect(() => {
     if (!undo) return;
@@ -213,7 +215,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   }
 
   function thisBatchUpdate() {
-    return readStoredUpdate(storagePrefix, plan.id);
+    return readStoredUpdate(storagePrefix, plan.id, storePrefix);
   }
 
   function membershipFrom(rows: PlannedMemberResult[] | undefined, fallback: PlanOrder[]) {

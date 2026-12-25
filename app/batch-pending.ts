@@ -40,6 +40,9 @@ function storageKeys(storage: PendingStorage) {
   return keys;
 }
 
+const operationIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function parseCommand(raw: string): PendingCommand | null {
   try {
     const value = JSON.parse(raw) as unknown;
@@ -47,6 +50,40 @@ function parseCommand(raw: string): PendingCommand | null {
     return value as PendingCommand;
   } catch {
     return null;
+  }
+}
+
+function legacyOperationId(storePrefix: string, key: string) {
+  if (!key.startsWith(storePrefix)) return null;
+  const rest = key.slice(storePrefix.length);
+  return operationIdPattern.test(rest) ? rest : null;
+}
+
+function pendingSlot(command: PendingCommand) {
+  return typeof command.batchId === "string" && command.batchId ? command.batchId : "new";
+}
+
+export function migrateLegacyPendingOperations(storage: PendingStorage, storePrefix: string) {
+  try {
+    for (const key of storageKeys(storage)) {
+      const operationId = legacyOperationId(storePrefix, key);
+      if (!operationId) continue;
+      const raw = storage.getItem(key);
+      if (!raw) {
+        storage.removeItem(key);
+        continue;
+      }
+      const command = parseCommand(raw);
+      if (!command) {
+        storage.removeItem(key);
+        continue;
+      }
+      const nextKey = `${storePrefix}${pendingSlot(command)}:${operationId}`;
+      if (!writePendingOperation(storage, nextKey, raw)) continue;
+      storage.removeItem(key);
+    }
+  } catch {
+    /* Leave any remaining legacy keys for the next recovery pass. */
   }
 }
 
@@ -99,11 +136,25 @@ export function recoverPendingOperations(storage: PendingStorage, prefix: string
 
 export function writePendingOperation(storage: PendingStorage, key: string, body: string) {
   try {
-    storage.setItem?.(key, body);
-    return true;
+    if (!storage.setItem) return false;
+    storage.setItem(key, body);
+    return storage.getItem(key) === body;
   } catch {
     return false;
   }
+}
+
+export function openPendingStorage(open: () => PendingStorage): PendingStorage | null {
+  try {
+    return open();
+  } catch {
+    return null;
+  }
+}
+
+export function persistOutgoingChange(storage: PendingStorage | null, key: string, body: string) {
+  if (!storage) return false;
+  return writePendingOperation(storage, key, body);
 }
 
 export function clearPendingOperation(storage: PendingStorage, key: string) {

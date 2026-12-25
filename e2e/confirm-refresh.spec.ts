@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { t } from "../i18n";
-import { en } from "../i18n/en";
 import { cleanTransfers, signIn } from "./transfer-fixtures";
 
 test("an open confirmation dialog cannot execute a swapped command after a board refresh", async ({
@@ -85,21 +84,10 @@ test("an open confirmation dialog cannot execute a swapped command after a board
     await expect(page.getByRole("button", { name: t("en", "boardMarkRemainingReady", { count: 2 }), exact: true })).toBeVisible();
 
     const dialog = page.getByRole("dialog");
-    if (await dialog.isVisible()) {
-      await dialog.getByRole("button").filter({ hasNotText: en.cancel }).last().click();
-    }
+    await expect(dialog).toHaveCount(0);
 
     await expect.poll(() => posts.filter((post) => post.action === "markReady")).toEqual([]);
-    expect(posts.every((post) => post.action !== "markReady")).toBe(true);
-    if (posts.length) {
-      expect(posts).toEqual([
-        expect.objectContaining({
-          action: "startProcessing",
-          batchId,
-          expectedVersion: 3,
-        }),
-      ]);
-    }
+    expect(posts).toEqual([]);
   } finally {
     await other.close();
     await cleanTransfers(pool, ids, tickets);

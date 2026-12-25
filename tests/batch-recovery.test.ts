@@ -1,9 +1,13 @@
 import { expect, test, vi } from "vitest";
 import {
+  migrateLegacyPendingOperations,
+  openPendingStorage,
   pendingBatchPrefix,
   pendingStorePrefix,
+  persistOutgoingChange,
   readPendingOperation,
   recoverPendingOperations,
+  writePendingOperation,
 } from "../app/batch-pending";
 import { retryEditorAction } from "../app/editor-retry";
 import { refreshPlanMembers } from "../app/plan-membership";
@@ -115,6 +119,47 @@ test("Retry after a rejected Cancel batch issues a cancel request", async () => 
     batchId: "SOHO-B001",
     expectedVersion: 4,
   });
+});
+
+test("legacy store-scoped pending operations migrate into the batch namespace", () => {
+  const staffId = "staff-1";
+  const origin = "soho";
+  const operationId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  const storage = memoryStorage({
+    [`planned-batch:staff-1:soho:${operationId}`]: JSON.stringify({
+      kind: "updateBatch",
+      batchId: "SOHO-B001",
+      add: [],
+      remove: [{ orderNumber: "1" }],
+    }),
+  });
+
+  migrateLegacyPendingOperations(storage, pendingStorePrefix(staffId, origin));
+  expect(storage.getItem(`planned-batch:staff-1:soho:${operationId}`)).toBeNull();
+  expect(readPendingOperation(storage, pendingBatchPrefix(staffId, origin, "SOHO-B001"))).toMatchObject({
+    status: "ok",
+    key: `planned-batch:staff-1:soho:SOHO-B001:${operationId}`,
+    command: { batchId: "SOHO-B001", kind: "updateBatch" },
+  });
+  expect(readPendingOperation(storage, pendingBatchPrefix(staffId, origin, "SOHO-B002"))).toEqual({
+    status: "missing",
+  });
+});
+
+test("a QuotaExceededError write is reported so the mutation is not sent", () => {
+  const storage = memoryStorage();
+  storage.setItem = () => {
+    throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+  };
+  expect(writePendingOperation(storage, "planned-batch:staff-1:soho:SOHO-B001:op", "{}")).toBe(false);
+  expect(persistOutgoingChange(storage, "planned-batch:staff-1:soho:SOHO-B001:op", "{}")).toBe(false);
+});
+
+test("blocked localStorage is treated as unavailable before a mutation is sent", () => {
+  expect(openPendingStorage(() => {
+    throw new DOMException("Access is denied for this document.", "SecurityError");
+  })).toBeNull();
+  expect(persistOutgoingChange(null, "planned-batch:staff-1:soho:SOHO-B001:op", "{}")).toBe(false);
 });
 
 test("membership updates replace outdated customer and due-date details", () => {

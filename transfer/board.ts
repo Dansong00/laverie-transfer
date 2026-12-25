@@ -193,7 +193,6 @@ export async function getBatch(batchId: string) {
         emptyCorrections,
         travel,
         ...summary,
-        cardAction: cardActionFor(summary.section, summary),
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
