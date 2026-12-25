@@ -136,6 +136,7 @@ Each row commits independently. The command reports inserted and already-present
 pnpm db:migrate
 pnpm typecheck
 pnpm lint
+pnpm check:dead-code
 pnpm test
 pnpm build
 pnpm exec playwright install chromium
@@ -154,6 +155,7 @@ pnpm test:e2e
 | `pnpm check:invariants` | Assert the transfer rules that the database can see |
 | `pnpm typecheck` | Generate Next types, then `tsc --noEmit` |
 | `pnpm lint` | ESLint |
+| `pnpm check:dead-code` | Knip unused files, exports, and dependencies |
 | `pnpm test` | Vitest |
 | `pnpm test:e2e` | Playwright smoke test |
 | `pnpm build` / `pnpm start` | Production build and server |
