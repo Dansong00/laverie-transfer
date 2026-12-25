@@ -54,7 +54,7 @@ test("imports quoted CSV, preserves store-scoped order codes, and is idempotent"
     { order_number: "00314", store_id: "east_village", status: "COMPLETED", eligible: false },
     { order_number: "00314", store_id: "soho", status: "IN_PROGRESS", source: "backfill",
       source_updated_at: null, last_event_id: null,       customer_first_name: "Maya", customer_last_name: "Testwell",
-      customer_last_initial: "T", due_at: new Date("2026-11-18T00:00:00Z"), is_personal_detergent: null },
+      customer_last_initial: "T", due_at: new Date("2026-11-18T05:00:00Z"), is_personal_detergent: null },
   ]);
   expect(JSON.stringify(initial)).toContain("Testwell");
   expect(JSON.stringify(initial)).not.toContain("maya@example.test");
@@ -95,7 +95,7 @@ test("padded and numeric codes share a store identity in both arrival orders", a
   await importReport([header, open].join("\n"));
   await webhook({ orderCode: 314, dueDate: "2026-11-18" });
   expect(await snapshots()).toMatchObject([{ order_number: "00314", source: "webhook",
-    due_at: new Date("2026-11-18T00:00:00Z") }]);
+    due_at: new Date("2026-11-18T05:00:00Z") }]);
   await webhook({ orderCode: "  314 ", id: 987654 });
   expect((await pool.query("select review_reason from cents_raw_events order by id desc limit 1")).rows[0])
     .toEqual({ review_reason: "conflicting_order_id" });

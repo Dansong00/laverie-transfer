@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { getDb } from "../db/client";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { customerName, mappedStatus, orderCode, orderLock, storeMapping } from "./order-fields";
 import { parseOrderDueDate } from "./report-date";
 import { applyCentsEvent, sourceTimestamp } from "./snapshot";
@@ -107,16 +107,18 @@ export async function ingestCentsEvent(rawBody: string, authHeader: string | nul
   const rawStatus = typeof order.status === "string" ? order.status.trim() : "";
   const status = mappedStatus(rawStatus);
   const time = sourceTimestamp(order.updatedAt);
-  const date = typeof order.dueDate === "string" ? order.dueDate.trim() : "";
-  const legacyDate = new Date(date);
-  const dueAt = parseOrderDueDate(date) ?? (Number.isFinite(+legacyDate) ? legacyDate : null);
+  const dueDateText = typeof order.dueDate === "string" ? order.dueDate.trim() : "";
+  const parsedDueDate = dueDateText ? parseOrderDueDate(dueDateText) : undefined;
 
   const result = await getDb().transaction(async tx => {
     // Serialize first inserts too: a row lock cannot lock a missing snapshot.
     // Identical fingerprints also share this key, including malformed receipts.
     await tx.execute(orderLock(storeHint, orderNumber));
     const [original] = await tx.select({ id: centsRawEvents.id })
-      .from(centsRawEvents).where(eq(centsRawEvents.fingerprint, fingerprint))
+      .from(centsRawEvents).where(and(
+        eq(centsRawEvents.fingerprint, fingerprint),
+        or(isNull(centsRawEvents.reviewReason), ne(centsRawEvents.reviewReason, "unknown_store")),
+      ))
       .orderBy(asc(centsRawEvents.id)).limit(1);
 
     let reviewReason: string | null = null;
@@ -155,7 +157,6 @@ export async function ingestCentsEvent(rawBody: string, authHeader: string | nul
     if (effect === "applied") {
       const values = {
         status, centsOrderId: centsOrderId ?? current?.centsOrderId ?? null,
-        dueAt,
         source: "webhook", sourceUpdatedAt: sql`${time}::timestamptz`,
         lastEventId: stored, updatedAt: receivedAt,
       };
@@ -163,10 +164,15 @@ export async function ingestCentsEvent(rawBody: string, authHeader: string | nul
       // instead of writing null over the card label.
       const names = nameColumns(body.customer);
       if (current) {
-        await tx.update(centsOrders).set({ ...values, ...names }).where(orderKey);
+        await tx.update(centsOrders).set({
+          ...values, ...names,
+          // Omit dueAt unless this event supplied a valid due date.
+          ...(parsedDueDate != null ? { dueAt: parsedDueDate } : {}),
+        }).where(orderKey);
       } else {
         await tx.insert(centsOrders).values({
           ...values,
+          dueAt: parsedDueDate ?? null,
           customerFirstName: names.customerFirstName ?? null,
           customerLastName: names.customerLastName ?? null,
           customerLastInitial: names.customerLastInitial ?? null,
