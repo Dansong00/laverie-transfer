@@ -280,6 +280,52 @@ const laverie = {
         };
       },
     },
+    "no-external-io-in-transaction": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          noExternalIo:
+            "Keep Twilio, fetch, and other external IO outside db.transaction() so a slow provider cannot hold a database lock.",
+        },
+      },
+      create(context) {
+        const ioNames = new Set([
+          "fetch",
+          "startVerification",
+          "checkVerification",
+          "cancelVerification",
+        ]);
+        function isTransactionCall(node) {
+          return (
+            node?.type === "CallExpression" &&
+            node.callee.type === "MemberExpression" &&
+            !node.callee.computed &&
+            node.callee.property.type === "Identifier" &&
+            node.callee.property.name === "transaction"
+          );
+        }
+        function isExternalIo(node) {
+          const callee = node.callee;
+          if (callee.type === "Identifier") return ioNames.has(callee.name);
+          return (
+            callee.type === "MemberExpression" &&
+            !callee.computed &&
+            callee.property.type === "Identifier" &&
+            callee.property.name === "fetch"
+          );
+        }
+        return {
+          CallExpression(node) {
+            if (!isExternalIo(node)) return;
+            const ancestors = context.sourceCode.getAncestors(node);
+            if (ancestors.some(isTransactionCall)) {
+              context.report({ node, messageId: "noExternalIo" });
+            }
+          },
+        };
+      },
+    },
     "require-same-origin-json": {
       meta: {
         type: "problem",
@@ -322,6 +368,7 @@ const eslintConfig = defineConfig([
       "laverie/use-stores-module": "error",
       "laverie/parse-due-instant": "error",
       "laverie/use-display-phase": "error",
+      "laverie/no-external-io-in-transaction": "error",
       "laverie/require-same-origin-json": "error",
       "laverie/safe-test-database": "error",
     },
