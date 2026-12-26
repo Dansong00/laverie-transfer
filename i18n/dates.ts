@@ -62,6 +62,19 @@ function dueDayOffset(dueAt: Date, now = new Date()) {
   return due - today;
 }
 
+const dueInstantPattern =
+  /^\d{4}-\d\d-\d\dT\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i;
+
+// Stored due dates are instants. A date-only string is a calendar day, and
+// Date parses that as UTC midnight, which is the previous evening in New York.
+export function parseDueInstant(value: string | Date | null | undefined) {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value : null;
+  if (!dueInstantPattern.test(value)) return null;
+  const instant = new Date(value);
+  return Number.isFinite(instant.getTime()) ? instant : null;
+}
+
 export function dueLabel(locale: Locale, dueAt: Date | null, now = new Date()) {
   if (!dueAt) return t(locale, "ordersNoDueDate");
   const offset = dueDayOffset(dueAt, now);
@@ -73,17 +86,19 @@ export function dueLabel(locale: Locale, dueAt: Date | null, now = new Date()) {
   return t(locale, "dueOnDate", { weekday, date: monthAndDay(locale, dueAt) });
 }
 
-export function isOverdue(dueAt: string | null, now = new Date()) {
-  if (!dueAt) return false;
-  const offset = dueDayOffset(new Date(dueAt), now);
+export function isOverdue(dueAt: string | Date | null, now = new Date()) {
+  const instant = parseDueInstant(dueAt);
+  if (!instant) return false;
+  const offset = dueDayOffset(instant, now);
   return offset !== null && offset < 0;
 }
 
-type Dated = { orderNumber: string; dueAt: string | null };
+type Dated = { orderNumber: string; dueAt: string | Date | null };
 
-function dueRank(dueAt: string | null, today: number) {
-  if (!dueAt) return { group: 2, day: 0 };
-  const day = nyDayNumber(new Date(dueAt));
+function dueRank(dueAt: string | Date | null, today: number) {
+  const instant = parseDueInstant(dueAt);
+  if (!instant) return { group: 2, day: 0 };
+  const day = nyDayNumber(instant);
   if (day === null) return { group: 2, day: 0 };
   if (day < today) return { group: 0, day };
   return { group: 1, day };

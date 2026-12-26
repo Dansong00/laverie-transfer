@@ -230,6 +230,37 @@ const laverie = {
         };
       },
     },
+    "parse-due-instant": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          parseDueInstant:
+            "Parse due dates with parseDueInstant() so a date-only string cannot become UTC midnight and roll back a New York calendar day.",
+        },
+      },
+      create(context) {
+        function namesDueAt(node) {
+          if (!node || typeof node !== "object") return false;
+          if (node.type === "Identifier" && node.name === "dueAt") return true;
+          return (
+            node.type === "MemberExpression" &&
+            !node.computed &&
+            node.property.type === "Identifier" &&
+            node.property.name === "dueAt"
+          );
+        }
+        return {
+          NewExpression(node) {
+            if (node.callee.type !== "Identifier" || node.callee.name !== "Date") return;
+            if (node.arguments.length === 0) return;
+            if (node.arguments.some(namesDueAt)) {
+              context.report({ node, messageId: "parseDueInstant" });
+            }
+          },
+        };
+      },
+    },
     "require-same-origin-json": {
       meta: {
         type: "problem",
@@ -270,6 +301,7 @@ const eslintConfig = defineConfig([
       "laverie/use-create-pool": "error",
       "laverie/use-store-name": "error",
       "laverie/use-stores-module": "error",
+      "laverie/parse-due-instant": "error",
       "laverie/require-same-origin-json": "error",
       "laverie/safe-test-database": "error",
     },
