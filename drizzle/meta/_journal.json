@@ -85,6 +85,13 @@
       "when": 1797138371537,
       "tag": "0011_customer_last_name",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798251316612,
+      "tag": "0012_batch_id_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -6,7 +6,7 @@ import { getStaffLocale } from "./preferences";
 import { sessionToken } from "./session";
 import { normalizePhone, setting } from "./settings";
 import { sign } from "./signature";
-import { checkVerification, startVerification } from "./verify";
+import { cancelVerification, checkVerification, startVerification } from "./verify";
 
 type CodeRequest =
   | { kind: "invalid" }
@@ -49,21 +49,36 @@ async function recentFailures(tx: AuthTransaction, phone: string) {
   return row.total;
 }
 
+async function pendingChallenge(tx: AuthTransaction, phone: string, staffId: string, id: string) {
+  const [person] = await tx.select({ id: staff.id }).from(staff).where(activePhone(phone)).for("share");
+  if (person?.id !== staffId || await recentFailures(tx, phone) >= phoneFailureLimit) return null;
+  const [pending] = await tx.select({ id: otpCodes.id }).from(otpCodes).where(and(
+    eq(otpCodes.id, id), isNull(otpCodes.consumedAt), isNull(otpCodes.verificationSid),
+    gt(otpCodes.expiresAt, sql`clock_timestamp()`),
+  ));
+  return pending ?? null;
+}
+
 async function deliverVerification(phone: string, staffId: string, id: string, replacedSid?: string | null) {
+  let sid: string | undefined;
   try {
-    await getDb().transaction(async tx => {
+    const pending = await getDb().transaction(async tx => {
       await tx.execute(lockPhone(phone));
-      const [person] = await tx.select({ id: staff.id }).from(staff).where(activePhone(phone)).for("share");
-      if (person?.id !== staffId || await recentFailures(tx, phone) >= phoneFailureLimit) return;
-      const [pending] = await tx.select({ id: otpCodes.id }).from(otpCodes).where(and(
-        eq(otpCodes.id, id), isNull(otpCodes.consumedAt), isNull(otpCodes.verificationSid),
-        gt(otpCodes.expiresAt, sql`clock_timestamp()`),
-      ));
-      if (!pending) return;
-      const sid = await startVerification(phone, replacedSid);
-      await tx.update(otpCodes).set({ verificationSid: sid }).where(eq(otpCodes.id, id));
+      return pendingChallenge(tx, phone, staffId, id);
     });
+    if (!pending) return;
+    sid = await startVerification(phone, replacedSid);
+    const attached = await getDb().transaction(async tx => {
+      await tx.execute(lockPhone(phone));
+      if (!await pendingChallenge(tx, phone, staffId, id)) return false;
+      const updated = await tx.update(otpCodes).set({ verificationSid: sid }).where(and(
+        eq(otpCodes.id, id), isNull(otpCodes.consumedAt), isNull(otpCodes.verificationSid),
+      )).returning({ id: otpCodes.id });
+      return updated.length > 0;
+    });
+    if (!attached) await cancelVerification(sid);
   } catch {
+    if (sid) await cancelVerification(sid);
     // Leave the challenge without a provider reference so it cannot be redeemed.
     console.error("Staff verification delivery failed");
   }
@@ -107,7 +122,7 @@ export async function verifySignInCode(input: unknown, code: unknown, clientIp =
   const phone = normalizePhone(input);
   if (!phone || typeof code !== "string" || !/^\d{6}$/.test(code)) return null;
   if (!await reserveTraffic("verify", clientIp)) return null;
-  const result = await getDb().transaction(async tx => {
+  const pending = await getDb().transaction(async tx => {
     await tx.execute(lockPhone(phone));
     const now = new Date();
     const [person] = await tx.select({ id: staff.id }).from(staff).where(activePhone(phone)).for("share");
@@ -118,7 +133,24 @@ export async function verifySignInCode(input: unknown, code: unknown, clientIp =
       .where(and(eq(otpCodes.phone, phone), isNull(otpCodes.consumedAt)))
       .orderBy(desc(otpCodes.createdAt)).limit(1);
     if (!otp?.verificationSid || otp.expiresAt <= now || otp.failedAttempts >= Math.min(5, setting("OTP_MAX_ATTEMPTS", 5))) return null;
-    if (!await checkVerification(phone, code, otp.verificationSid)) {
+    return { staffId: person.id, otpId: otp.id, verificationSid: otp.verificationSid };
+  });
+  if (!pending) return null;
+  const approved = await checkVerification(phone, code, pending.verificationSid);
+  const result = await getDb().transaction(async tx => {
+    await tx.execute(lockPhone(phone));
+    const now = new Date();
+    const [person] = await tx.select({ id: staff.id }).from(staff).where(activePhone(phone)).for("share");
+    if (!person || person.id !== pending.staffId) return null;
+    const failures = await recentFailures(tx, phone);
+    if (failures >= phoneFailureLimit) return null;
+    const [otp] = await tx.select().from(otpCodes)
+      .where(and(eq(otpCodes.phone, phone), isNull(otpCodes.consumedAt)))
+      .orderBy(desc(otpCodes.createdAt)).limit(1);
+    const attemptLimit = Math.min(5, setting("OTP_MAX_ATTEMPTS", 5));
+    if (!otp || otp.id !== pending.otpId || otp.verificationSid !== pending.verificationSid) return null;
+    if (otp.expiresAt <= now || otp.failedAttempts >= attemptLimit) return null;
+    if (!approved) {
       await tx.update(otpCodes).set({ failedAttempts: otp.failedAttempts + 1 }).where(eq(otpCodes.id, otp.id));
       await tx.delete(otpFailures).where(and(
         eq(otpFailures.phone, phone), lte(otpFailures.failedAt, failureCutoff),

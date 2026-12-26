@@ -14,8 +14,7 @@ import { displayCustomerName } from "../../cents/customer-display";
 import { stores, type StoreId } from "../../db/stores";
 import { boardSectionChoices } from "../../db/schema";
 import { staffLabel } from "../../staff/label";
-import { requestLocale, requestProfile } from "../../staff/request-profile";
-import { getStaffPreferences } from "../../staff/preferences";
+import { requestBoardSections, requestLocale, requestProfile } from "../../staff/request-profile";
 import { getBatch, listBatchesForStore, type Section } from "../../transfer/board";
 import { BatchCard } from "./batch-card";
 import { BoardChanges, TravelCorrection, StoreButton } from "./store-actions";
@@ -73,13 +72,13 @@ async function Board({ searchParams, locale }: PageProps<"/board"> & { locale: L
   );
 }
 
-async function boardSnapshot(store: StoreId, staffId: string) {
-  const [cards, visible] = await Promise.all([listBatchesForStore(store), getStaffPreferences(staffId)]);
+async function boardSnapshot(store: StoreId) {
+  const [cards, visible] = await Promise.all([listBatchesForStore(store), requestBoardSections()]);
   return { cards, visible, updatedAt: Date.now() };
 }
 
 async function Sections({ store, staffId, locale }: { store: StoreId; staffId: string; locale: Locale }) {
-  const { cards, visible, updatedAt } = await boardSnapshot(store, staffId);
+  const { cards, visible, updatedAt } = await boardSnapshot(store);
   const groups = boardSectionChoices.map(id => {
     const items = cards.filter(card => card.section === id);
     const content = items.length ? <ul className="bt-grid">

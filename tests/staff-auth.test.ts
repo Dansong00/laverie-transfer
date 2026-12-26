@@ -270,6 +270,39 @@ test("a provider start with a lost response cannot carry its code into a replace
   } finally { log.mockRestore(); }
 });
 
+test("Twilio verification calls run while the phone advisory lock is free", async () => {
+  const transport = verifyFixture(phone, sms);
+  vi.mocked(fetch).mockImplementation(async (input, options) => {
+    const holder = await pool.connect();
+    try {
+      await holder.query("begin");
+      await holder.query("set local lock_timeout = '400ms'");
+      await holder.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", ["otp:" + phone]);
+      await holder.query("commit");
+    } finally {
+      holder.release();
+    }
+    return transport(input, options);
+  });
+  expect(await request()).toBe("accepted");
+  expect(await verifySignInCode(phone, code)).toMatchObject({ token: expect.any(String) });
+});
+
+test("a session check refreshes last_used_at only after the idle touch interval", async () => {
+  await request();
+  const session = await verifySignInCode(phone, code);
+  expect(session).toBeTruthy();
+  const token = session!.token;
+  const first = (await pool.query("select last_used_at from sessions")).rows[0].last_used_at as Date;
+  expect(await readSession(token)).toMatchObject({ name: "Test staff" });
+  const recent = (await pool.query("select last_used_at from sessions")).rows[0].last_used_at as Date;
+  expect(recent.toISOString()).toBe(first.toISOString());
+  await pool.query("update sessions set last_used_at=now()-interval '11 minutes'");
+  expect(await readSession(token)).toMatchObject({ name: "Test staff" });
+  const touched = (await pool.query("select last_used_at from sessions")).rows[0].last_used_at as Date;
+  expect(+touched).toBeGreaterThan(+first);
+});
+
 test("provider unavailability grants no session and does not count as a bad guess", async () => {
   await request();
   vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }));

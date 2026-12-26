@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import type { StoreId } from "../db/stores";
 import { batches, batchOrders, handoffs, operations, staff } from "../db/schema";
@@ -112,39 +112,69 @@ export async function changeContents(
   if (members.some((m) => !m.active || !tripPhases.includes(m.phase)))
     throw new BatchError(409, "BATCH_OUTBOUND_REQUIRED");
   if (change.kind === "correctSentMembership") {
-    for (const { orderKey, reason } of change.remove) {
+    const removals = change.remove.map(({ orderKey, reason }) => {
       const member = members.find((m) => m.orderNumber === orderKey.orderNumber);
       if (!member) throw new BatchError(409, "BATCH_ORDER_NOT_IN_BATCH", { orderNumber: orderKey.orderNumber });
-      const [departure] = await tx
-        .select({ id: handoffs.id })
-        .from(handoffs)
-        .where(
-          and(
-            eq(handoffs.batchId, batch.id),
-            eq(handoffs.storeId, orderKey.storeId),
-            eq(handoffs.orderNumber, member.orderNumber),
-            eq(handoffs.action, "send"),
+      return { member, orderKey, reason };
+    });
+    const sendRows = await tx
+      .select({
+        id: handoffs.id,
+        storeId: handoffs.storeId,
+        orderNumber: handoffs.orderNumber,
+      })
+      .from(handoffs)
+      .where(
+        and(
+          eq(handoffs.batchId, batch.id),
+          inArray(
+            handoffs.orderNumber,
+            removals.map(({ member }) => member.orderNumber),
           ),
-        )
-        .orderBy(desc(handoffs.at))
-        .limit(1);
-      if (!departure) throw new BatchError(409, "BATCH_DEPARTURE_NOT_FOUND", { orderNumber: member.orderNumber });
-      await tx
-        .update(batchOrders)
-        .set({ active: false, removedAt: at, removedByOp: operationId, removalNote: reason })
-        .where(eq(batchOrders.id, member.id));
-      await tx.insert(handoffs).values({
+          eq(handoffs.action, "send"),
+        ),
+      )
+      .orderBy(desc(handoffs.at), desc(handoffs.id));
+    const latestSend = new Map<string, string>();
+    for (const row of sendRows) {
+      const key = row.storeId + "\0" + row.orderNumber;
+      if (!latestSend.has(key)) latestSend.set(key, row.id);
+    }
+    const corrections = removals.map(({ member, orderKey, reason }) => {
+      const departureId = latestSend.get(orderKey.storeId + "\0" + member.orderNumber);
+      if (!departureId) throw new BatchError(409, "BATCH_DEPARTURE_NOT_FOUND", { orderNumber: member.orderNumber });
+      return { member, orderKey, reason, departureId };
+    });
+    await tx
+      .update(batchOrders)
+      .set({
+        active: false,
+        removedAt: at,
+        removedByOp: operationId,
+        removalNote: sql`case ${batchOrders.id} ${sql.join(
+          corrections.map(({ member, reason }) => sql`when ${member.id}::uuid then ${reason}`),
+          sql` `,
+        )} end`,
+      })
+      .where(
+        inArray(
+          batchOrders.id,
+          corrections.map(({ member }) => member.id),
+        ),
+      );
+    await tx.insert(handoffs).values(
+      corrections.map(({ member, orderKey, departureId }) => ({
         operationId,
         batchId: batch.id,
         ...orderKey,
-        action: "correctSentMembership",
+        action: "correctSentMembership" as const,
         fromPhase: member.phase,
         toPhase: "did_not_travel",
         staffId,
         at,
-        corrects: departure.id,
-      });
-    }
+        corrects: departureId,
+      })),
+    );
     await tx
       .update(batches)
       .set({
