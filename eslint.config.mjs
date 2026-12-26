@@ -261,6 +261,25 @@ const laverie = {
         };
       },
     },
+    "use-display-phase": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          useDisplayPhase:
+            "Use displayPhase from transfer/batch-state. derivedPhase was a leftover alias and can drift from the section label.",
+        },
+      },
+      create(context) {
+        return {
+          Identifier(node) {
+            if (node.name === "derivedPhase") {
+              context.report({ node, messageId: "useDisplayPhase" });
+            }
+          },
+        };
+      },
+    },
     "require-same-origin-json": {
       meta: {
         type: "problem",
@@ -302,6 +321,7 @@ const eslintConfig = defineConfig([
       "laverie/use-store-name": "error",
       "laverie/use-stores-module": "error",
       "laverie/parse-due-instant": "error",
+      "laverie/use-display-phase": "error",
       "laverie/require-same-origin-json": "error",
       "laverie/safe-test-database": "error",
     },

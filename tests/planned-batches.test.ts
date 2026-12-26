@@ -566,7 +566,7 @@ test("the two stores see the right sections, including retained orders after ass
   for (const store of ["soho", "east_village"] as const)
     expect(await listBatchesForStore(store)).toMatchObject([{ section: "recently_returned", total: 2 }]);
   const detail = await getBatch(id);
-  expect(detail).toMatchObject({ derivedPhase: "returned", phaseCounts: { returned: 2 }, version: 9 });
+  expect(detail).toMatchObject({ displayPhase: "returned", phaseCounts: { returned: 2 }, version: 9 });
   expect(detail?.orders.every(({ membership }) => !membership.active && !membership.removedAt)).toBe(true);
   expect(detail?.history.filter(({ handoff }) => handoff.operationId === cmd.operationId)).toHaveLength(2);
   expect(await eligible()).toEqual(["3", "4", "5"]);

@@ -23,7 +23,7 @@ export function BatchCard({ card, store, locale }: { card: Card; store: StoreId;
   const editorHref = `/orders?store=${store}&batch=${encodeURIComponent(card.id)}`;
   const plannedHere = card.cardAction === "edit";
   const href = plannedHere ? editorHref : detailHref;
-  const phase = card.derivedPhase ?? "planned";
+  const phase = card.displayPhase ?? "planned";
   const origin = card.origin as StoreId;
   const destination = card.destination as StoreId;
   const command = { kind: "runAction" as const, origin, store, batchId: card.id, expectedVersion: card.version };

@@ -23,7 +23,7 @@ function summarize(batch: Batch, phaseCounts: Counts, received: boolean) {
     received,
   });
   return {
-    derivedPhase: state.derivedPhase,
+    displayPhase: state.displayPhase,
     id: batch.id,
     origin: batch.origin,
     destination: batch.destination,
@@ -88,7 +88,7 @@ export async function listBatchesForStore(store: StoreId) {
       cards.push({
         ...card,
         section,
-        derivedPhase: displayPhaseForSection(section),
+        displayPhase: displayPhaseForSection(section),
         cardAction: cardActionFor(section, { ...card, store }),
       });
       continue;
