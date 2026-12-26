@@ -194,7 +194,7 @@ async function BatchDetail({ id, store, admin, locale }: {
             origin={stores[origin]} destination={destinationName} batch={id} phase={phase}
             detergent={order.isPersonalDetergent === true}
             due={phase === "sent" ? dueLabel(locale, order.dueAt) : undefined}
-            overdue={phase === "sent" && isOverdue(order.dueAt ? order.dueAt.toISOString() : null)}
+            overdue={phase === "sent" && isOverdue(order.dueAt)}
             showReturnHint={orderNumber === firstReady}
             ready={detail.ready} total={detail.total}
             latest={event ? { who: event.who, verb: event.verb, store: event.store } : undefined} latestTime={event?.time}

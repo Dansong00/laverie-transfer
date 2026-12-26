@@ -1,5 +1,5 @@
 import { displayCustomerName } from "../cents/customer-display";
-import { dueLabel } from "../i18n/dates";
+import { dueLabel, parseDueInstant } from "../i18n/dates";
 import type { Locale } from "../i18n";
 import type { PlannedMemberResult } from "./use-batch-change";
 
@@ -36,7 +36,7 @@ export function refreshPlanMembers(
         orderNumber: row.orderNumber,
         primary: name.primary,
         secondary: name.secondary,
-        due: dueLabel(locale, row.dueAt ? new Date(row.dueAt) : null),
+        due: dueLabel(locale, parseDueInstant(row.dueAt)),
         dueAt: row.dueAt,
         bags: existing?.bags ?? null,
         detergent: row.isPersonalDetergent === true,
