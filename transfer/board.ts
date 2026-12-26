@@ -110,7 +110,7 @@ async function withActivity(cards: BoardCard[]) {
   if (!cards.length) return cards.map(card => ({ ...card, activity: null as CardActivity | null }));
   const db = getDb();
   const ids = cards.map(card => card.id);
-  const handoffRows = await db.select({
+  const handoffRows = await db.selectDistinctOn([handoffs.batchId], {
     batchId: handoffs.batchId,
     toPhase: handoffs.toPhase,
     fromPhase: handoffs.fromPhase,
@@ -120,18 +120,14 @@ async function withActivity(cards: BoardCard[]) {
   }).from(handoffs)
     .innerJoin(staff, eq(staff.id, handoffs.staffId))
     .where(inArray(handoffs.batchId, ids))
-    .orderBy(desc(handoffs.at), desc(handoffs.id));
-  const latest = new Map<string, CardActivity>();
-  for (const row of handoffRows) {
-    if (latest.has(row.batchId)) continue;
-    latest.set(row.batchId, {
-      staffName: row.staffName,
-      at: row.at,
-      toPhase: row.toPhase,
-      fromPhase: row.fromPhase,
-      action: row.action,
-    });
-  }
+    .orderBy(handoffs.batchId, desc(handoffs.at), desc(handoffs.id));
+  const latest = new Map<string, CardActivity>(handoffRows.map(row => [row.batchId, {
+    staffName: row.staffName,
+    at: row.at,
+    toPhase: row.toPhase,
+    fromPhase: row.fromPhase,
+    action: row.action,
+  }]));
   const missing = cards.filter(card => !latest.has(card.id));
   const creatorIds = [...new Set(missing.map(card => card.createdBy))];
   const creators = creatorIds.length
@@ -160,7 +156,17 @@ export async function getBatch(batchId: string) {
       if (!row) return null;
       const { batch, travel } = row;
       const orders = await tx
-        .select({ membership: batchOrders, order: centsOrders })
+        .select({
+          membership: batchOrders,
+          order: {
+            orderNumber: centsOrders.orderNumber,
+            dueAt: centsOrders.dueAt,
+            customerFirstName: centsOrders.customerFirstName,
+            customerLastName: centsOrders.customerLastName,
+            customerLastInitial: centsOrders.customerLastInitial,
+            isPersonalDetergent: centsOrders.isPersonalDetergent,
+          },
+        })
         .from(batchOrders)
         .innerJoin(
           centsOrders,

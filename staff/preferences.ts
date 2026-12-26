@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { isLocale, type Locale } from "../i18n";
+import { isLocale } from "../i18n";
 import { getDb } from "../db/client";
 import { boardSectionChoices, operations, staffPreferences, type BoardSectionChoice } from "../db/schema";
 import { BatchError } from "../transfer/commands";
@@ -19,11 +19,19 @@ export function visibleBoardSections(saved: readonly string[] | null): BoardSect
   );
 }
 
-export async function getStaffPreferences(staffId: string) {
-  const [row] = await getDb()
-    .select({ sections: staffPreferences.boardSections })
+export async function readStaffPreferenceRecord(
+  staffId: string,
+  db: Pick<ReturnType<typeof getDb>, "select"> = getDb(),
+) {
+  const [row] = await db
+    .select({ sections: staffPreferences.boardSections, locale: staffPreferences.locale })
     .from(staffPreferences)
     .where(eq(staffPreferences.staffId, staffId));
+  return row ?? null;
+}
+
+export async function getStaffPreferences(staffId: string) {
+  const row = await readStaffPreferenceRecord(staffId);
   return visibleBoardSections(row ? row.sections : null);
 }
 
@@ -60,17 +68,8 @@ export async function updateStaffPreferences(token: string | undefined, input: u
   });
 }
 
-export async function readStaffLocale(
-  staffId: string,
-  db: Pick<ReturnType<typeof getDb>, "select"> = getDb(),
-): Promise<Locale | null> {
-  const [row] = await db.select({ locale: staffPreferences.locale })
-    .from(staffPreferences).where(eq(staffPreferences.staffId, staffId));
-  return row?.locale ?? null;
-}
-
 export async function getStaffLocale(staffId: string, db: Pick<ReturnType<typeof getDb>, "select"> = getDb()) {
-  return (await readStaffLocale(staffId, db)) ?? "en";
+  return (await readStaffPreferenceRecord(staffId, db))?.locale ?? "en";
 }
 
 export async function updateStaffLocale(token: string | undefined, value: unknown) {

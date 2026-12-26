@@ -189,17 +189,21 @@ export const batchCounters = pgTable("batch_counters", {
   lastNumber: integer("last_number").notNull(),
 });
 
-export const operations = pgTable("operations", {
-  operationId: uuid("operation_id").primaryKey(),
-  staffId: uuid("staff_id")
-    .notNull()
-    .references(() => staff.id),
-  kind: text("kind").notNull(),
-  batchId: text("batch_id"),
-  requestHash: text("request_hash").notNull(),
-  result: jsonb("result").notNull(),
-  createdAt: timestamp("created_at", tz).notNull(),
-});
+export const operations = pgTable(
+  "operations",
+  {
+    operationId: uuid("operation_id").primaryKey(),
+    staffId: uuid("staff_id")
+      .notNull()
+      .references(() => staff.id),
+    kind: text("kind").notNull(),
+    batchId: text("batch_id"),
+    requestHash: text("request_hash").notNull(),
+    result: jsonb("result").notNull(),
+    createdAt: timestamp("created_at", tz).notNull(),
+  },
+  (table) => [index("operations_batch_id_created_at_idx").on(table.batchId, table.createdAt.desc())],
+);
 
 export const batchOrders = pgTable(
   "batch_orders",
@@ -240,6 +244,7 @@ export const batchOrders = pgTable(
     uniqueIndex("batch_orders_one_retained_membership")
       .on(table.storeId, table.orderNumber)
       .where(sql`removed_at is null`),
+    index("batch_orders_batch_id_idx").on(table.batchId),
   ],
 );
 
@@ -268,5 +273,6 @@ export const handoffs = pgTable(
       columns: [table.corrects],
       foreignColumns: [table.id],
     }),
+    index("handoffs_batch_id_at_idx").on(table.batchId, table.at.desc(), table.id.desc()),
   ],
 );

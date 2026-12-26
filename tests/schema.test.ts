@@ -8,6 +8,28 @@ const pool = setupDisposableTestDatabase("schema_test");
 const staffId = "11111111-1111-4111-8111-111111111111";
 const operationId = "22222222-2222-4222-8222-222222222222";
 
+test("batch membership, handoff and operation lookups are indexed by batch_id", async () => {
+  const indexes = await pool.query<{ indexname: string; indexdef: string }>(`
+    select indexname, indexdef
+    from pg_indexes
+    where schemaname = 'public'
+      and indexname in (
+        'batch_orders_batch_id_idx',
+        'handoffs_batch_id_at_idx',
+        'operations_batch_id_created_at_idx'
+      )
+    order by indexname
+  `);
+  expect(indexes.rows.map((row) => row.indexname)).toEqual([
+    "batch_orders_batch_id_idx",
+    "handoffs_batch_id_at_idx",
+    "operations_batch_id_created_at_idx",
+  ]);
+  expect(indexes.rows[0]?.indexdef).toMatch(/\(batch_id\)/);
+  expect(indexes.rows[1]?.indexdef).toMatch(/batch_id.*at DESC.*id DESC/);
+  expect(indexes.rows[2]?.indexdef).toMatch(/batch_id.*created_at DESC/);
+});
+
 test("migrations apply on an empty database and create the domain tables", async () => {
   const tables = await pool.query<{ tablename: string }>(`
     select tablename

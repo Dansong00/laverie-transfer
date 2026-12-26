@@ -28,7 +28,7 @@ async function start(to: string) {
 }
 
 // Cancellation is best-effort. Only a fresh start may supply the new challenge's SID.
-async function cancelVerification(sid: string) {
+export async function cancelVerification(sid: string) {
   if (!verificationSid.test(sid)) return;
   try {
     const response = await post("Verifications/" + sid, { Status: "canceled" });

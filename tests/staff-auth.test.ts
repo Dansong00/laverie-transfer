@@ -270,10 +270,90 @@ test("a provider start with a lost response cannot carry its code into a replace
   } finally { log.mockRestore(); }
 });
 
+test("Twilio verification calls run while the phone advisory lock is free", async () => {
+  const transport = verifyFixture(phone, sms);
+  vi.mocked(fetch).mockImplementation(async (input, options) => {
+    const holder = await pool.connect();
+    try {
+      await holder.query("begin");
+      await holder.query("set local lock_timeout = '400ms'");
+      await holder.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", ["otp:" + phone]);
+      await holder.query("commit");
+    } finally {
+      holder.release();
+    }
+    return transport(input, options);
+  });
+  expect(await request()).toBe("accepted");
+  expect(await verifySignInCode(phone, code)).toMatchObject({ token: expect.any(String) });
+});
+
+test("a session check refreshes last_used_at only after the idle touch interval", async () => {
+  await request();
+  const session = await verifySignInCode(phone, code);
+  expect(session).toBeTruthy();
+  const token = session!.token;
+  const first = (await pool.query("select last_used_at from sessions")).rows[0].last_used_at as Date;
+  expect(await readSession(token)).toMatchObject({ name: "Test staff" });
+  const recent = (await pool.query("select last_used_at from sessions")).rows[0].last_used_at as Date;
+  expect(recent.toISOString()).toBe(first.toISOString());
+  await pool.query("update sessions set last_used_at=now()-interval '11 minutes'");
+  expect(await readSession(token)).toMatchObject({ name: "Test staff" });
+  const touched = (await pool.query("select last_used_at from sessions")).rows[0].last_used_at as Date;
+  expect(+touched).toBeGreaterThan(+first);
+});
+
 test("provider unavailability grants no session and does not count as a bad guess", async () => {
   await request();
+  await pool.query("update otp_codes set failed_attempts=4");
   vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }));
   await expect(verifySignInCode(phone, code)).rejects.toThrow(/unavailable/);
+  expect((await pool.query("select failed_attempts from otp_codes")).rows[0].failed_attempts).toBe(4);
   expect((await pool.query("select * from otp_failures")).rowCount).toBe(0);
   expect((await pool.query("select * from sessions")).rowCount).toBe(0);
+});
+
+test("the last remaining verify attempt still accepts a correct code", async () => {
+  await request();
+  await pool.query("update otp_codes set failed_attempts=4");
+  await pool.query("insert into otp_failures(phone,failed_at) select $1,now() from generate_series(1,9)", [phone]);
+  expect(await verifySignInCode(phone, code)).toMatchObject({ token: expect.any(String) });
+  expect((await pool.query("select failed_attempts, consumed_at from otp_codes")).rows[0]).toMatchObject({
+    failed_attempts: 4,
+  });
+  expect((await pool.query("select consumed_at from otp_codes")).rows[0].consumed_at).toBeTruthy();
+  expect((await pool.query("select * from otp_failures")).rowCount).toBe(9);
+});
+
+test.each([
+  ["OTP_MAX_ATTEMPTS", async () => {
+    await pool.query("update otp_codes set failed_attempts=4");
+  }],
+  ["phoneFailureLimit", async () => {
+    await pool.query("insert into otp_failures(phone,failed_at) select $1,now() from generate_series(1,9)", [phone]);
+  }],
+] as const)("concurrent verifies with one %s attempt left send only one Verify check", async (_label, prepare) => {
+  await request();
+  await prepare();
+  const transport = verifyFixture(phone, sms);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let checks = 0;
+  vi.mocked(fetch).mockImplementation(async (input, options) => {
+    if (String(input).includes("VerificationCheck")) {
+      checks += 1;
+      await gate;
+    }
+    return transport(input, options);
+  });
+  const wrong = code === "000000" ? "111111" : "000000";
+  const first = verifySignInCode(phone, wrong);
+  await vi.waitFor(() => expect(checks).toBe(1));
+  const second = verifySignInCode(phone, wrong);
+  await expect(second).resolves.toBeNull();
+  expect(checks).toBe(1);
+  release();
+  await expect(first).resolves.toBeNull();
+  expect(checks).toBe(1);
+  expect((await pool.query("select id from sessions")).rowCount).toBe(0);
 });

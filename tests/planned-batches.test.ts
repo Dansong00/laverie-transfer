@@ -456,9 +456,17 @@ test("sent corrections are remove-only, validate every member and never reopen a
   await expect(
     saveBatch(token, { ...cmd, remove: [{ ...cmd.remove[0], reason: " " }] }),
   ).rejects.toMatchObject({ status: 400 });
-  expect(await saveBatch(token, correction(2, "1", "5"))).toMatchObject({ ok: false });
+  expect(await saveBatch(token, correction(2, "1", "5"))).toMatchObject({
+    ok: false,
+    status: 409,
+    error: "BATCH_ORDER_NOT_IN_BATCH",
+    message: "Order is no longer in this batch: 5",
+  });
   expect((await pool.query("select from handoffs where corrects is not null")).rowCount).toBe(0);
   expect(await saveBatch(token, cmd)).toMatchObject({ ok: true });
+  expect(
+    (await pool.query("select order_number from handoffs where action='correctSentMembership' order by order_number")).rows,
+  ).toEqual([{ order_number: "1" }, { order_number: "2" }]);
   expect(await saveBatch(token, { ...cmd, remove: [...cmd.remove].reverse() })).toMatchObject({
     replayed: true,
   });
@@ -501,7 +509,19 @@ test("the two stores see the right sections, including retained orders after ass
   expect(await listBatchesForStore("east_village")).toMatchObject([
     { section: "arriving", version: 3, total: 2 },
   ]);
+  expect((await listBatchesForStore("soho"))[0]?.activity).toMatchObject({
+    staffName: "Taylor",
+    action: "send",
+    fromPhase: "planned",
+    toPhase: "sent",
+  });
   await saveBatch(token, receive(3));
+  expect((await listBatchesForStore("east_village"))[0]?.activity).toMatchObject({
+    staffName: "Taylor",
+    action: "receive",
+    fromPhase: "sent",
+    toPhase: "received",
+  });
   expect(await listBatchesForStore("east_village")).toMatchObject([{ section: "received" }]);
   await saveBatch(token, storeOrders(4, "startProcessing", "1", "2"));
   await saveBatch(token, storeOrders(5, "markReady", "2"));
