@@ -70,7 +70,6 @@ export function deriveBatchState(input: BatchStateInput) {
   return {
     section,
     displayPhase,
-    derivedPhase: displayPhase,
     total,
     ready,
     cardAction: cardActionFor(section, input),

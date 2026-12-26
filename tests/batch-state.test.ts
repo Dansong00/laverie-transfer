@@ -109,22 +109,22 @@ test("board cards and detail use the same derived phase as their section", async
 
   const arrivingCards = await listBatchesForStore("east_village");
   expect(arrivingCards).toMatchObject([{ id: "SOHO-B001", section: "arriving", total: 0, contentsChanged: true }]);
-  expect(arrivingCards[0]?.derivedPhase).toBe("sent");
-  expect(arrivingCards[0]?.derivedPhase).not.toBe("planned");
+  expect(arrivingCards[0]?.displayPhase).toBe("sent");
+  expect(arrivingCards[0]?.displayPhase).not.toBe("planned");
   expect(await getBatch("SOHO-B001")).toMatchObject({
     section: "arriving",
-    derivedPhase: "sent",
+    displayPhase: "sent",
     total: 0,
   });
 
   await saveBatch(token, { ...trip(3), kind: "runAction", action: "receive" });
   const receivedCards = await listBatchesForStore("east_village");
   expect(receivedCards).toMatchObject([{ id: "SOHO-B001", section: "received", total: 0 }]);
-  expect(receivedCards[0]?.derivedPhase).toBe("received");
-  expect(receivedCards[0]?.derivedPhase).not.toBe("planned");
+  expect(receivedCards[0]?.displayPhase).toBe("received");
+  expect(receivedCards[0]?.displayPhase).not.toBe("planned");
   expect(await getBatch("SOHO-B001")).toMatchObject({
     section: "received",
-    derivedPhase: "received",
+    displayPhase: "received",
     total: 0,
   });
 });
@@ -142,10 +142,10 @@ test("a mixed-phase board card is labeled Processing while grouped under Process
 
   const cards = await listBatchesForStore("east_village");
   expect(cards).toMatchObject([{ section: "processing", phaseCounts: { processing: 1, received: 1 } }]);
-  expect(cards[0]?.derivedPhase).toBe("processing");
-  expect(cards[0]?.derivedPhase).not.toBe("received");
+  expect(cards[0]?.displayPhase).toBe("processing");
+  expect(cards[0]?.displayPhase).not.toBe("received");
   expect(await getBatch("SOHO-B001")).toMatchObject({
     section: "processing",
-    derivedPhase: "processing",
+    displayPhase: "processing",
   });
 });
