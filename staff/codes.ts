@@ -118,6 +118,17 @@ export async function requestSignInCode(input: unknown, clientIp = "127.0.0.1"):
   });
 }
 
+async function refundVerificationAttempt(
+  tx: AuthTransaction,
+  otpId: string,
+  failureId: number,
+) {
+  await tx.delete(otpFailures).where(eq(otpFailures.id, failureId));
+  await tx.update(otpCodes).set({
+    failedAttempts: sql`greatest(${otpCodes.failedAttempts} - 1, 0)`,
+  }).where(eq(otpCodes.id, otpId));
+}
+
 export async function verifySignInCode(input: unknown, code: unknown, clientIp = "127.0.0.1") {
   const phone = normalizePhone(input);
   if (!phone || typeof code !== "string" || !/^\d{6}$/.test(code)) return null;
@@ -133,32 +144,53 @@ export async function verifySignInCode(input: unknown, code: unknown, clientIp =
       .where(and(eq(otpCodes.phone, phone), isNull(otpCodes.consumedAt)))
       .orderBy(desc(otpCodes.createdAt)).limit(1);
     if (!otp?.verificationSid || otp.expiresAt <= now || otp.failedAttempts >= Math.min(5, setting("OTP_MAX_ATTEMPTS", 5))) return null;
-    return { staffId: person.id, otpId: otp.id, verificationSid: otp.verificationSid };
+    await tx.update(otpCodes).set({ failedAttempts: otp.failedAttempts + 1 }).where(eq(otpCodes.id, otp.id));
+    await tx.delete(otpFailures).where(and(
+      eq(otpFailures.phone, phone), lte(otpFailures.failedAt, failureCutoff),
+    ));
+    const [failure] = await tx.insert(otpFailures).values({ phone, failedAt: sql`statement_timestamp()` })
+      .returning({ id: otpFailures.id });
+    return {
+      staffId: person.id,
+      otpId: otp.id,
+      verificationSid: otp.verificationSid,
+      failureId: failure.id,
+    };
   });
   if (!pending) return null;
-  const approved = await checkVerification(phone, code, pending.verificationSid);
+  let approved: boolean;
+  try {
+    approved = await checkVerification(phone, code, pending.verificationSid);
+  } catch (error) {
+    await getDb().transaction(async tx => {
+      await tx.execute(lockPhone(phone));
+      await refundVerificationAttempt(tx, pending.otpId, pending.failureId);
+    });
+    throw error;
+  }
   const result = await getDb().transaction(async tx => {
     await tx.execute(lockPhone(phone));
     const now = new Date();
     const [person] = await tx.select({ id: staff.id }).from(staff).where(activePhone(phone)).for("share");
-    if (!person || person.id !== pending.staffId) return null;
-    const failures = await recentFailures(tx, phone);
-    if (failures >= phoneFailureLimit) return null;
     const [otp] = await tx.select().from(otpCodes)
       .where(and(eq(otpCodes.phone, phone), isNull(otpCodes.consumedAt)))
       .orderBy(desc(otpCodes.createdAt)).limit(1);
-    const attemptLimit = Math.min(5, setting("OTP_MAX_ATTEMPTS", 5));
-    if (!otp || otp.id !== pending.otpId || otp.verificationSid !== pending.verificationSid) return null;
-    if (otp.expiresAt <= now || otp.failedAttempts >= attemptLimit) return null;
+    const current = Boolean(
+      person && person.id === pending.staffId && otp && otp.id === pending.otpId
+        && otp.verificationSid === pending.verificationSid,
+    );
     if (!approved) {
-      await tx.update(otpCodes).set({ failedAttempts: otp.failedAttempts + 1 }).where(eq(otpCodes.id, otp.id));
-      await tx.delete(otpFailures).where(and(
-        eq(otpFailures.phone, phone), lte(otpFailures.failedAt, failureCutoff),
-      ));
-      await tx.insert(otpFailures).values({ phone, failedAt: sql`statement_timestamp()` });
-      return failures + 1 === phoneFailureLimit ? "locked" as const : null;
+      if (!current) {
+        await refundVerificationAttempt(tx, pending.otpId, pending.failureId);
+        return null;
+      }
+      return await recentFailures(tx, phone) >= phoneFailureLimit ? "locked" as const : null;
     }
-    if (otp.expiresAt.getTime() <= Date.now()) return null;
+    if (!current || !otp || otp.expiresAt <= now || otp.expiresAt.getTime() <= Date.now()) {
+      await refundVerificationAttempt(tx, pending.otpId, pending.failureId);
+      return null;
+    }
+    await refundVerificationAttempt(tx, pending.otpId, pending.failureId);
     const expiresAt = new Date(+now + Math.min(30, setting("SESSION_MAX_DAYS", 30)) * 86400000);
     await tx.update(otpCodes).set({ consumedAt: now }).where(eq(otpCodes.id, otp.id));
     const [session] = await tx.insert(sessions)
