@@ -139,6 +139,17 @@ test("staff can recover a saved plan after a lost response, edit it and release 
     await page.reload();
     await page.getByRole("checkbox", { name: en.didNotTravel }).check();
     await page.getByLabel(t("en", "ordersReasonFor", { number: numbers[1] })).fill("Stayed at SoHo");
+    const reason = page.getByLabel(t("en", "ordersReasonFor", { number: numbers[1] }));
+    await expect(reason).toHaveCSS("color-scheme", "light");
+    await expect(reason).toHaveCSS("color", "rgb(23, 23, 23)");
+    await expect(reason).toHaveCSS("background-color", "rgb(250, 250, 249)");
+    await page.getByRole("button", { name: en.ordersRecordCorrection }).click();
+    const review = page.getByRole("dialog", { name: en.ordersRecordCorrection });
+    await expect(review).toContainText(sentBatch);
+    await expect(review).toContainText(t("en", "boardOneOrder", { count: 1 }));
+    await expect(review).toContainText("#" + numbers[1] + " — Stayed at SoHo");
+    await review.press("Escape");
+    await expect(reason).toHaveValue("Stayed at SoHo");
     await confirmAction(page, en.ordersRecordCorrection, en.ordersConfirmMissing);
     await expect(
       page.getByRole("status").filter({ hasText: en.contentsChanged }),

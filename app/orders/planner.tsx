@@ -6,6 +6,7 @@ import { t, type Locale } from "../../i18n";
 import type { BatchChange } from "../../transfer/commands";
 import { ConfirmSheet } from "../ui/confirm-sheet";
 import { useBatchChange } from "../use-batch-change";
+import { eligibleSelection } from "./selection";
 import { ContentsForm, type SentTrip } from "./contents-form";
 
 export type OrderConfirmation = {
@@ -17,6 +18,7 @@ export type OrderConfirmation = {
 
 type Props = {
   locale: Locale;
+  eligibleNumbers: string[];
   staffId: string;
   origin: StoreId;
   storeName: string;
@@ -25,18 +27,29 @@ type Props = {
   admin: boolean;
 };
 
-export function Planner({ locale, staffId, origin, storeName, children, trip, admin }: Props) {
+export function Planner({ eligibleNumbers, locale, staffId, origin, storeName, children, trip, admin }: Props) {
   const { busy, message, uncertain, submit } = useBatchChange(staffId, origin, locale);
-  const [count, setCount] = useState(0);
+  const [selection, setSelection] = useState<string[]>([]);
+  const [removed, setRemoved] = useState(false);
+  const add = eligibleSelection(eligibleNumbers, selection);
+  // Forget orders that left the list, even if they become eligible again later.
+  if (add.length !== selection.length) {
+    setSelection(add);
+    setRemoved(true);
+  }
+  const count = add.length;
   const [confirmation, setConfirmation] = useState<OrderConfirmation | null>(null);
   const disabled = busy || uncertain;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const add = new FormData(event.currentTarget).getAll("add").map(String);
-    const change = { kind: "createBatch", origin, add } as const;
-    if (add.length) void submit(change);
-    else setConfirmation({ title: t(locale, "ordersCreatePlan"), prompt: t(locale, "ordersConfirmEmptyPlan"), change });
+    if (disabled) return;
+    const checked = eligibleSelection(eligibleNumbers, new FormData(event.currentTarget).getAll("add").map(String));
+    if (checked.length && checked.length === count && checked.every((id, i) => id === add[i])) {
+      void submit({ kind: "createBatch", origin, add: checked });
+    } else {
+      setSelection(checked);
+    }
   }
 
   return (
@@ -44,15 +57,29 @@ export function Planner({ locale, staffId, origin, storeName, children, trip, ad
       {trip ? (
         <ContentsForm locale={locale} trip={trip} store={origin} admin={admin} disabled={disabled} confirm={setConfirmation} />
       ) : (
-        <form onSubmit={save} onChange={event => setCount(new FormData(event.currentTarget).getAll("add").length)}>
+        <form onSubmit={save} onChange={event => {
+          setRemoved(false);
+          setSelection(new FormData(event.currentTarget).getAll("add").map(String));
+        }}>
           <fieldset disabled={disabled}>
-            {children}
-            <div className="dock-pin">
-              <p className="orders-summary dock-sum" aria-live="polite">
+            {removed && <p role="status" className="banner banner-warn">{t(locale, "ordersSelectionChanged")}</p>}
+            {eligibleNumbers.length > 0 && (
+              <p className="selection-note" aria-live="polite">
                 {t(locale, count === 0 ? "ordersSelectedNone" : count === 1 ? "ordersSelectedOne" : "ordersSelectedMany", { store: storeName, count })}
               </p>
-              <button className="btn" type="submit">{t(locale, "ordersCreatePlan")}</button>
-            </div>
+            )}
+            {children}
+            {count > 0 ? (
+              <div className="dock-pin">
+                <button className="btn" type="submit">{t(locale, "ordersCreatePlan")} ({count})</button>
+              </div>
+            ) : (
+              <button className="empty-plan-action" type="button" onClick={() => setConfirmation({
+                title: t(locale, "ordersCreatePlan"),
+                prompt: t(locale, "ordersConfirmEmptyPlan"),
+                change: { kind: "createBatch", origin, add: [] },
+              })}>{t(locale, "ordersEmptyAction")}</button>
+            )}
           </fieldset>
         </form>
       )}

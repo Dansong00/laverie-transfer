@@ -150,11 +150,6 @@
 .banner a { font-weight: 700; }
 
 /* Orders rows already in components; e2e tweaks */
-.orders-summary {
-  margin: 0 0 8px;
-  font-size: 13px;
-  color: hsl(var(--muted-foreground));
-}
 .orders-card { margin: 0 0 14px; }
 .order-row {
   display: grid;
@@ -756,7 +751,6 @@ a.order-row { grid-template-columns: auto minmax(0, 1fr) 58px 96px 16px; }
 .e2e-page[data-screen^="batch-"] .back-row { margin: 8px 0 0; }
 .e2e-page[data-screen^="batch-"] .flow-title { margin: 6px 0 0; font-size: 28px; }
 .e2e-page[data-screen^="batch-"] .flow-sub { margin: 0 0 6px; }
-.e2e-page[data-screen^="batch-"] .orders-summary { display: none; } /* already in the kicker */
 .e2e-page[data-screen^="batch-"] .orders-card { margin: 0 0 8px; }
 .e2e-page[data-screen^="batch-"] .order-row { min-height: 44px; }
 .e2e-page[data-screen^="batch-"] .history-card { margin: 0 0 6px; }
@@ -764,7 +758,6 @@ a.order-row { grid-template-columns: auto minmax(0, 1fr) 58px 96px 16px; }
 .e2e-page[data-screen^="batch-"] .btn-hint { margin-top: -2px; }
 .e2e-page[data-screen^="batch-"] .e2e-body { padding-bottom: 16px; }
 .e2e-page[data-screen^="order-"] .e2e-body { padding-bottom: 20px; }
-.e2e-page[data-screen^="order-"] .orders-summary { display: none; }
 .e2e-page[data-screen^="order-"] .order-row { min-height: 44px; }
 
 /* Order-history reason on a staff step-back */

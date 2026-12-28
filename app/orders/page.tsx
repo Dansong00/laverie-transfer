@@ -1,3 +1,5 @@
+import { LaundryEmpty } from "../ui/laundry-empty";
+import { OrdersLoading } from "./orders-loading";
 import { OrderNumber } from "../ui/order-number";
 import { AppHeader } from "../ui/app-header";
 import { BackButton } from "../ui/back-button";
@@ -52,7 +54,7 @@ function NameLines({ name }: { name: ReturnType<typeof displayCustomerName> }) {
 export default async function Orders(props: PageProps<"/orders">) {
   const locale = await requestLocale();
   return (
-    <Suspense fallback={<p className="e2e-body flow-sub">{t(locale, "ordersLoading")}</p>}>
+    <Suspense fallback={<OrdersLoading locale={locale} />}>
       <EligibleOrders {...props} locale={locale} />
     </Suspense>
   );
@@ -123,7 +125,8 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
           <Toast message={sentMessage || (query.saved === "again" ? t(locale, "alreadySaved") : "")}
             detail={sentMessage && query.saved === "again" ? t(locale, "alreadySaved") : undefined} />
           <Planner
-            key={JSON.stringify([store, trip?.id, trip?.version])}
+            key={JSON.stringify([store, trip?.id, trip?.version, trip ? actor.role : null])}
+            eligibleNumbers={trip ? [] : orders.map(order => order.orderNumber)}
             locale={locale}
             trip={
               trip && history
@@ -136,9 +139,9 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
             storeName={stores[store]}
           >
             <section className="card orders-card">
-              <h2 className="group-label">{t(locale, "ordersEligibleAt", { store: stores[store] })}</h2>
+              {orders.length > 0 && <h2 className="group-label">{t(locale, "ordersEligibleAt", { store: stores[store] })}</h2>}
               {orders.length === 0 ? (
-                <p className="empty-group">{t(locale, "ordersNoneEligible", { store: stores[store] })}</p>
+                <LaundryEmpty kind="orders" locale={locale} store={stores[store]} />
               ) : (
                 <ul>
                   {orders.map((order) => (

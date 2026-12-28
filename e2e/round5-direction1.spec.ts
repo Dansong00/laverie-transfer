@@ -63,10 +63,24 @@ test("planned cards open the editor, rows open or remove, and send confirms onto
     );
     await page.goto("/board?store=soho");
     await expect(page.getByRole("region", { name: en.phaseSent })).toContainText(en.boardNoBatches);
+    const emptySent = page.getByRole("region", { name: en.phaseSent });
+    await expect(emptySent.getByText(en.boardNoBatches)).toBeHidden();
+    await emptySent.locator("summary").press("Enter");
+    await expect(emptySent.getByText(en.boardNoBatches)).toBeVisible();
+    await emptySent.locator("summary").press("Space");
+    await expect(emptySent.getByText(en.boardNoBatches)).toBeHidden();
     await page.screenshot({ path: "/opt/cursor/artifacts/board-empty-sent-390.png", fullPage: true });
 
     await page.goto("/orders?store=soho");
+    await expect(page.getByRole("button", { name: en.ordersCreatePlan })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: en.ordersEmptyAction })).toBeVisible();
+    await page.getByRole("button", { name: en.ordersEmptyAction }).press("Enter");
+    const emptyPlan = page.getByRole("dialog", { name: en.ordersCreatePlan });
+    await expect(emptyPlan).toContainText(en.ordersConfirmEmptyPlan);
+    await emptyPlan.press("Escape");
+    await expect(emptyPlan).toHaveCount(0);
     await page.getByRole("checkbox", { name: "#" + kept, exact: true }).check();
+    await expect(page.getByRole("button", { name: en.ordersEmptyAction })).toHaveCount(0);
     await page.getByRole("checkbox", { name: "#" + gone, exact: true }).check();
     await page.getByRole("button", { name: en.ordersCreatePlan }).click();
     const batch = (await page.getByRole("heading", { name: /^SOHO-B/ }).innerText()).trim();
