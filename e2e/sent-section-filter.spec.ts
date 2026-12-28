@@ -58,6 +58,7 @@ test("Sent can be hidden from the board section filter and stays in lifecycle or
     await page.goto("/");
     await page.getByLabel(en.language).selectOption("es");
     await page.getByRole("button", { name: en.saveLanguage }).click();
+    await expect(page.getByRole("heading", { name: t("es", "profile"), exact: true })).toBeVisible();
     await page.goto("/board?store=soho");
     await page.locator("summary").filter({ hasText: t("es", "boardSections") }).click();
     await expect(page.locator(".view-panel .view-option")).toHaveText(filterLabels("es"));

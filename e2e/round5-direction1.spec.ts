@@ -250,6 +250,7 @@ test("Spanish edit copy fits at 320px, including Not saved", async ({ page, cont
     await page.goto("/");
     await page.getByLabel(en.language).selectOption("es");
     await page.getByRole("button", { name: en.saveLanguage }).click();
+    await expect(page.getByRole("heading", { name: t("es", "profile"), exact: true })).toBeVisible();
     await page.goto("/orders?store=soho");
     await page.getByRole("checkbox", { name: "#" + ticket, exact: true }).check();
     await page.getByRole("button", { name: t("es", "ordersCreatePlan") }).click();
