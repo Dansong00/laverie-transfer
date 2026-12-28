@@ -211,6 +211,11 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
 
   const shown = busy || save === "saving" ? "saving" : uncertain || save === "error" ? "error" : "saved";
 
+  function clearReview() {
+    setReview("");
+    try { sessionStorage.removeItem(reviewKey); } catch { /* Review copy is optional when tab storage is unavailable. */ }
+  }
+
   function release(id: string) {
     setHeld((current) => {
       if (!current.has(id)) return current;
@@ -450,7 +455,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     pendingView.current = null;
     failedAction.current = null;
     conflictVersion.current = null;
-    setReview("");
+    clearReview();
     setSave("saving");
     const outcome = await submit({
       kind: "runAction",
@@ -470,7 +475,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     pendingView.current = null;
     failedAction.current = null;
     conflictVersion.current = null;
-    setReview("");
+    clearReview();
     setSave("saving");
     const outcome = await submit({
       kind: "deleteBatch",
