@@ -26,7 +26,7 @@ type Props = {
 };
 
 export function Planner({ locale, staffId, origin, storeName, children, trip, admin }: Props) {
-  const { busy, message, uncertain, submit } = useBatchChange(staffId, origin, locale);
+  const { busy, message, uncertain, submit } = useBatchChange(staffId, origin, locale, trip?.id ?? "new");
   const [count, setCount] = useState(0);
   const [confirmation, setConfirmation] = useState<OrderConfirmation | null>(null);
   const disabled = busy || uncertain;

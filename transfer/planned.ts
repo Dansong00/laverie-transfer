@@ -39,6 +39,7 @@ type Outcome =
       error: BatchError["code"] | "BATCH_LEGACY_ERROR";
       message: string;
       values?: BatchError["values"];
+      members?: PlannedMemberSnapshot[];
     };
 type LegacyFailure = { ok: false; status: number; error: string };
 
@@ -311,12 +312,7 @@ export async function saveBatch(token: string | undefined, input: unknown, check
       }
       return { ...outcome, replayed: true };
     }
-    async function respond(outcome: Saved | null): Promise<Saved | null> {
-      if (!outcome?.ok || kind !== "updateBatch" || outcome.result.cancelled) return outcome;
-      const [live] = await tx
-        .select({ version: batches.version })
-        .from(batches)
-        .where(eq(batches.id, outcome.result.batchId));
+    async function plannedSnapshot(batchId: string) {
       const rows = await tx
         .select({
           orderNumber: batchOrders.orderNumber,
@@ -331,17 +327,33 @@ export async function saveBatch(token: string | undefined, input: unknown, check
           centsOrders,
           and(eq(batchOrders.storeId, centsOrders.storeId), eq(batchOrders.orderNumber, centsOrders.orderNumber)),
         )
-        .where(retained(outcome.result.batchId))
+        .where(retained(batchId))
         .orderBy(asc(batchOrders.orderNumber));
+      return rows.map((row) => ({
+        ...row,
+        dueAt: row.dueAt ? row.dueAt.toISOString() : null,
+      }));
+    }
+    async function respond(outcome: Saved | null): Promise<Saved | null> {
+      if (
+        outcome &&
+        !outcome.ok &&
+        outcome.error === "BATCH_VERSION_CONFLICT" &&
+        change.kind !== "createBatch"
+      ) {
+        return { ...outcome, members: await plannedSnapshot(change.batchId) };
+      }
+      if (!outcome?.ok || kind !== "updateBatch" || outcome.result.cancelled) return outcome;
+      const [live] = await tx
+        .select({ version: batches.version })
+        .from(batches)
+        .where(eq(batches.id, outcome.result.batchId));
       return {
         ...outcome,
         result: {
           ...outcome.result,
           ...(live && { version: live.version }),
-          members: rows.map((row) => ({
-            ...row,
-            dueAt: row.dueAt ? row.dueAt.toISOString() : null,
-          })),
+          members: await plannedSnapshot(outcome.result.batchId),
         },
       };
     }

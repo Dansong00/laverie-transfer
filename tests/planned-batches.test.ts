@@ -203,6 +203,39 @@ const send = (expectedVersion = 1) => ({
   action: "send",
 });
 
+test("a stale send or cancel returns the current planned members so staff can review them", async () => {
+  await saveBatch(token, create(["1", "2"]));
+  expect(await saveBatch(token, { ...edit("SOHO-B001", 1), add: ["3"] })).toMatchObject({
+    ok: true,
+    result: { version: 2 },
+  });
+  const staleSend = await saveBatch(token, send(1));
+  expect(staleSend).toMatchObject({
+    ok: false,
+    status: 409,
+    error: "BATCH_VERSION_CONFLICT",
+    values: { version: 2 },
+  });
+  expect(staleSend).toMatchObject({
+    members: [
+      { orderNumber: "1" },
+      { orderNumber: "2" },
+      { orderNumber: "3" },
+    ],
+  });
+  const staleCancel = await saveBatch(token, { ...edit("SOHO-B001", 1), kind: "deleteBatch" });
+  expect(staleCancel).toMatchObject({
+    ok: false,
+    error: "BATCH_VERSION_CONFLICT",
+    values: { version: 2 },
+    members: [
+      { orderNumber: "1" },
+      { orderNumber: "2" },
+      { orderNumber: "3" },
+    ],
+  });
+});
+
 test("send moves retained orders together and returns the saved departure after a lost confirmation", async () => {
   await saveBatch(token, create(["1", "2", "3"]));
   await saveBatch(token, { ...edit("SOHO-B001", 1), remove: [{ orderNumber: "2", note: "Collect here" }] });
