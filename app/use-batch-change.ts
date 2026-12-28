@@ -9,6 +9,7 @@ import {
   migrateLegacyPendingOperations,
   openPendingStorage,
   pendingBatchPrefix,
+  pendingOperationSlot,
   pendingStorePrefix,
   persistOutgoingChange,
   readPendingOperation,
@@ -34,6 +35,37 @@ function commandBatchId(change?: BatchChange, fallback?: string) {
   return fallback;
 }
 
+function readOutstandingOperation(
+  storage: NonNullable<ReturnType<typeof browserStorage>>,
+  staffId: string,
+  origin: StoreId,
+  batchId: string | undefined,
+  change: BatchChange | undefined,
+  storePrefix: string,
+  scopedPrefix: string,
+) {
+  const slot = change
+    ? commandBatchId(change, batchId) ?? (change.kind === "createBatch" ? "new" : undefined)
+    : undefined;
+  if (slot) return { slot, outstanding: readPendingOperation(storage, pendingBatchPrefix(staffId, origin, slot)) };
+  if (batchId && batchId !== "new") {
+    return { slot: batchId, outstanding: readPendingOperation(storage, pendingBatchPrefix(staffId, origin, batchId)) };
+  }
+  if (batchId === "new") {
+    const created = readPendingOperation(storage, pendingBatchPrefix(staffId, origin, "new"));
+    if (created.status !== "missing") return { slot: "new", outstanding: created };
+    const recovered = recoverPendingOperations(storage, storePrefix).pending.find((item) => canCheck(item.command));
+    if (recovered) {
+      return {
+        slot: pendingOperationSlot(recovered.key, storePrefix) ?? "new",
+        outstanding: { status: "ok" as const, key: recovered.key, raw: recovered.raw, command: recovered.command },
+      };
+    }
+    return { slot: "new", outstanding: created };
+  }
+  return { slot, outstanding: readPendingOperation(storage, scopedPrefix) };
+}
+
 export type PlannedMemberResult = {
   orderNumber: string;
   dueAt: string | null;
@@ -44,7 +76,7 @@ export type PlannedMemberResult = {
 };
 export type BatchSubmitResult =
   | { ok: true; version: number; batchId: string; replayed: boolean; sent: boolean; cancelled: boolean; members?: PlannedMemberResult[] }
-  | { ok: false; pending?: boolean; code?: string; version?: number };
+  | { ok: false; pending?: boolean; code?: string; version?: number; members?: PlannedMemberResult[] };
 
 export function useBatchChange(staffId: string, origin: StoreId, locale: Locale, batchId?: string) {
   const [busy, setBusy] = useState(false);
@@ -67,9 +99,15 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
           return { ok: false };
         }
         migrateLegacyPendingOperations(storage, storePrefix);
-        const slot = commandBatchId(change, batchId) ?? (change?.kind === "createBatch" ? "new" : undefined);
-        const prefix = slot ? pendingBatchPrefix(staffId, origin, slot) : scopedPrefix;
-        const outstanding = readPendingOperation(storage, prefix);
+        const { slot, outstanding } = readOutstandingOperation(
+          storage,
+          staffId,
+          origin,
+          batchId,
+          change,
+          storePrefix,
+          scopedPrefix,
+        );
         if (outstanding.status === "corrupt") {
           setUncertain(false);
           setMessage(t(locale, "previousUnconfirmed"));
@@ -154,6 +192,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
             ok: false,
             code: typeof result.error === "string" ? result.error : undefined,
             ...(Number.isInteger(reported) && { version: reported }),
+            ...(Array.isArray(result.members) && { members: result.members }),
           };
         }
         const saved = {
@@ -202,8 +241,14 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
       const storage = browserStorage();
       if (!storage) return;
       migrateLegacyPendingOperations(storage, storePrefix);
-      const recovered = recoverPendingOperations(storage, scopedPrefix);
-      const next = recovered.pending[0];
+      const recovered = recoverPendingOperations(
+        storage,
+        batchId === "new" ? storePrefix : scopedPrefix,
+      );
+      const pending = batchId === "new"
+        ? recovered.pending.filter((item) => pendingOperationSlot(item.key, storePrefix) === "new" || canCheck(item.command))
+        : recovered.pending;
+      const next = pending[0];
       if (!next) {
         if (recovered.corruptKeys.length) {
           setUncertain(false);
@@ -220,7 +265,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
       }
     }, 0);
     return () => window.clearTimeout(recovery);
-  }, [locale, scopedPrefix, storePrefix, submit]);
+  }, [batchId, locale, scopedPrefix, storePrefix, submit]);
 
   return { busy, message, setMessage, uncertain, submit };
 }

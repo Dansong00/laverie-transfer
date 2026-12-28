@@ -172,6 +172,7 @@ export const es = {
   savedChanges: "Guardado",
   notSaved: "No se guardó",
   retrySave: "Reintentar",
+  batchChangedReview: "El lote cambió. Revisa los pedidos actualizados y confirma de nuevo.",
   addOrders: "Añadir pedidos",
   addOneOrder: "Añadir 1 pedido",
   addManyOrders: "Añadir {count} pedidos",
