@@ -58,20 +58,21 @@ function commandBusy(state: BatchEditorState) {
 export function batchEditorReducer(state: BatchEditorState, event: BatchEditorEvent): BatchEditorState {
   switch (event.type) {
     case "saveStarted":
-      return { ...state, save: "saving", rowIds: event.rowIds, retryable: false };
+      return { ...state, save: "saving", command: "idle", rowIds: event.rowIds, retryable: false };
     case "saveSucceeded":
       return {
         ...state,
         save: "saved",
+        command: "idle",
         rowIds: event.rowIds,
         retryable: false,
         conflictVersion: null,
       };
     case "saveFailed":
-      return { ...state, save: "failed", retryable: true };
+      return { ...state, save: "failed", command: "idle", retryable: true };
     case "retryStarted":
       if (state.save === "conflict" || !state.retryable) return state;
-      return { ...state, save: "saving", retryable: false };
+      return { ...state, save: "saving", command: "idle", retryable: false };
     case "askSend":
       if (commandBusy(state)) return state;
       return { ...state, command: "confirming-send" };

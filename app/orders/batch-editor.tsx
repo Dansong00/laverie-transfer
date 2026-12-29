@@ -440,7 +440,11 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     kind: "send" | "cancel",
     outcome: Awaited<ReturnType<typeof submit>>,
   ) {
-    if (outcome.ok || outcome.pending) return;
+    if (outcome.ok) return;
+    if (outcome.pending) {
+      dispatch({ type: "saveFailed" });
+      return;
+    }
     const remembered = rememberFailedEditorAction({
       kind,
       origin,

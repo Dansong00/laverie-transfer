@@ -531,3 +531,110 @@ test("opening or dismissing Send or Cancel after a failed save keeps Not saved a
     await plan.cleanup();
   }
 });
+
+async function expectFailedCommandRecoverable(page: Page) {
+  await expect(page.getByText(en.notSaved)).toBeVisible();
+  await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+  await expect(page.getByText(en.savingChanges)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: en.addOrders, exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: en.ordersCancelBatch, exact: true })).toBeEnabled();
+  await expect(page.locator(".dock-pin").getByRole("button", { name: en.ordersMarkSent, exact: true })).toBeEnabled();
+}
+
+test("a network failure on Send shows Not saved and Retry, and Retry reuses the same operation", async ({ page, context }) => {
+  const first = "RB-SEND-NET-1";
+  const plan = await openPlan(page, context, "+12125550186", [first, "RB-SEND-NET-2"]);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const operationIds: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "POST" || new URL(request.url()).pathname !== "/api/batches") return;
+      try {
+        const body = request.postDataJSON() as { action?: string; operationId?: string };
+        if (body.action === "send" && body.operationId) operationIds.push(body.operationId);
+      } catch { /* Ignore unreadable posts. */ }
+    });
+    await page.route("**/api/batches", (route) => route.abort(), { times: 1 });
+    await page.locator(".dock-pin").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
+    await expectFailedCommandRecoverable(page);
+    await expect(page.getByRole("button", { name: en.checkPending, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.getByText(t("en", "ordersSentStatus", { batch: plan.batch }))).toBeVisible();
+    expect(operationIds.length).toBeGreaterThanOrEqual(2);
+    expect(operationIds[1]).toBe(operationIds[0]);
+  } finally {
+    await page.unroute("**/api/batches");
+    await plan.cleanup();
+  }
+});
+
+test("a hard non-conflict failure on Send shows Not saved and Retry", async ({ page, context }) => {
+  const first = "RB-SEND-HARD-1";
+  const plan = await openPlan(page, context, "+12125550187", [first, "RB-SEND-HARD-2"]);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/batches", (route) => route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "BATCH_EMPTY_SEND", message: "Add an order before marking this batch sent." }),
+    }), { times: 1 });
+    await page.locator(".dock-pin").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
+    await expectFailedCommandRecoverable(page);
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.getByText(t("en", "ordersSentStatus", { batch: plan.batch }))).toBeVisible();
+  } finally {
+    await page.unroute("**/api/batches");
+    await plan.cleanup();
+  }
+});
+
+test("a network failure on Cancel shows Not saved and Retry, and Retry reuses the same operation", async ({ page, context }) => {
+  const first = "RB-CAN-NET-1";
+  const plan = await openPlan(page, context, "+12125550188", [first, "RB-CAN-NET-2"]);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const operationIds: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "POST" || new URL(request.url()).pathname !== "/api/batches") return;
+      try {
+        const body = request.postDataJSON() as { kind?: string; operationId?: string };
+        if (body.kind === "deleteBatch" && body.operationId) operationIds.push(body.operationId);
+      } catch { /* Ignore unreadable posts. */ }
+    });
+    await page.route("**/api/batches", (route) => route.abort(), { times: 1 });
+    await page.getByRole("button", { name: en.ordersCancelBatch, exact: true }).click();
+    await page.getByRole("button", { name: en.yesCancelBatch, exact: true }).click();
+    await expectFailedCommandRecoverable(page);
+    await expect(page.getByRole("button", { name: en.checkPending, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: "#" + first })).toBeVisible();
+    expect(operationIds.length).toBeGreaterThanOrEqual(2);
+    expect(operationIds[1]).toBe(operationIds[0]);
+  } finally {
+    await page.unroute("**/api/batches");
+    await plan.cleanup();
+  }
+});
+
+test("a hard non-conflict failure on Cancel shows Not saved and Retry", async ({ page, context }) => {
+  const first = "RB-CAN-HARD-1";
+  const plan = await openPlan(page, context, "+12125550189", [first, "RB-CAN-HARD-2"]);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/batches", (route) => route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "BATCH_UNSENT_REQUIRED", message: "Only unsent batches can be changed." }),
+    }), { times: 1 });
+    await page.getByRole("button", { name: en.ordersCancelBatch, exact: true }).click();
+    await page.getByRole("button", { name: en.yesCancelBatch, exact: true }).click();
+    await expectFailedCommandRecoverable(page);
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: "#" + first })).toBeVisible();
+  } finally {
+    await page.unroute("**/api/batches");
+    await plan.cleanup();
+  }
+});

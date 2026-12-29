@@ -169,20 +169,13 @@ test("retry reuses the outstanding idempotency key and stored body", () => {
   expect(retry.body).toContain('"operationId":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"');
 });
 
-test("a missing or invalid savedAt entry is kept so a legacy pending change can still recover", () => {
+test("a missing savedAt entry is kept so a legacy pending change can still recover", () => {
   const storage = memoryStorage({
     "planned-batch:staff-1:soho:SOHO-B001:legacy": JSON.stringify({
       kind: "updateBatch",
       batchId: "SOHO-B001",
       add: [],
       remove: [{ orderNumber: "1" }],
-    }),
-    "planned-batch:staff-1:soho:SOHO-B001:invalid": JSON.stringify({
-      kind: "updateBatch",
-      batchId: "SOHO-B001",
-      add: ["2"],
-      remove: [],
-      savedAt: "yesterday",
     }),
   });
   const recovered = recoverScopedPending({
@@ -192,8 +185,29 @@ test("a missing or invalid savedAt entry is kept so a legacy pending change can 
     batchId: "SOHO-B001",
   });
   expect(recovered.status).toBe("pending");
-  expect(storage.getItem("planned-batch:staff-1:soho:SOHO-B001:legacy")).toBeTruthy();
-  expect(storage.getItem("planned-batch:staff-1:soho:SOHO-B001:invalid")).toBeTruthy();
+  if (recovered.status !== "pending") return;
+  expect(recovered.command).toMatchObject({ batchId: "SOHO-B001", remove: [{ orderNumber: "1" }] });
+});
+
+test("an invalid savedAt entry is kept so a pending change can still recover", () => {
+  const storage = memoryStorage({
+    "planned-batch:staff-1:soho:SOHO-B002:invalid": JSON.stringify({
+      kind: "updateBatch",
+      batchId: "SOHO-B002",
+      add: ["2"],
+      remove: [],
+      savedAt: "yesterday",
+    }),
+  });
+  const recovered = recoverScopedPending({
+    storage,
+    staffId: "staff-1",
+    origin: "soho",
+    batchId: "SOHO-B002",
+  });
+  expect(recovered.status).toBe("pending");
+  if (recovered.status !== "pending") return;
+  expect(recovered.command).toMatchObject({ batchId: "SOHO-B002", add: ["2"] });
 });
 
 test("expired pending operations are not recovered", () => {

@@ -107,6 +107,33 @@ test("retry from failed returns to saving", () => {
   expect(saving.save).toBe("saving");
 });
 
+test("a failed Send or Cancel resets the command so the editor can show Not saved and Retry", () => {
+  const failedSend = reduce(
+    reduce(reduce(initialBatchEditorState(), { type: "askSend" }), { type: "sendStarted" }),
+    { type: "saveFailed" },
+  );
+  expect(failedSend.command).toBe("idle");
+  expect(failedSend.save).toBe("failed");
+  expect(failedSend.retryable).toBe(true);
+  expect(editorSaveStatus(failedSend)).toBe("error");
+
+  const failedCancel = reduce(
+    reduce(reduce(initialBatchEditorState(), { type: "askCancel" }), { type: "cancelStarted" }),
+    { type: "saveFailed" },
+  );
+  expect(failedCancel.command).toBe("idle");
+  expect(failedCancel.save).toBe("failed");
+  expect(failedCancel.retryable).toBe(true);
+  expect(editorSaveStatus(failedCancel)).toBe("error");
+
+  const retried = reduce(failedSend, { type: "saveStarted", rowIds: [] });
+  expect(retried.command).toBe("idle");
+  expect(retried.save).toBe("saving");
+  const succeeded = reduce(retried, { type: "saveSucceeded", rowIds: [] });
+  expect(succeeded.command).toBe("idle");
+  expect(succeeded.save).toBe("saved");
+});
+
 test("opening or dismissing Send or Cancel after a failed save keeps Not saved and Retry", () => {
   const failed = reduce(
     reduce(initialBatchEditorState(), { type: "saveStarted", rowIds: ["1"] }),
