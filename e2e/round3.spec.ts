@@ -77,6 +77,16 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     await summary.click();
     await expect(history).toHaveJSProperty("open", true);
     expect(await summary.evaluate(node => getComputedStyle(node).borderBottomWidth)).toBe("1px");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const lastHistory = history.locator(".tl li").last();
+    await expect(lastHistory).toContainText(en.phaseReturned);
+    const lastHistoryBox = await lastHistory.boundingBox();
+    const dockAfterOpen = await dock.boundingBox();
+    expect(lastHistoryBox).toBeTruthy();
+    expect(dockAfterOpen).toBeTruthy();
+    expect(lastHistoryBox!.y + lastHistoryBox!.height).toBeLessThanOrEqual(dockAfterOpen!.y);
+    const bodyPad = await page.locator(".e2e-body.has-dock").evaluate(node => Number.parseFloat(getComputedStyle(node).paddingBottom));
+    expect(bodyPad).toBeGreaterThanOrEqual(dockAfterOpen!.height);
     await contrast(page);
 
     await confirmAction(page, en.boardMarkBatchReceived);
