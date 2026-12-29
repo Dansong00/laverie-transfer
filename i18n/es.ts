@@ -82,7 +82,7 @@ export const es = {
   boardCancelled: "Cancelado",
   boardNoRemaining: "No quedan pedidos",
   boardEditPlan: "Editar lote",
-  boardCheckSent: "Revisar el contenido enviado",
+  boardCheckSent: "Revisar lote",
   boardBackToPlanned: "Volver a marcar el lote como planificado",
   boardBackToSent: "Volver a marcar el lote como enviado",
   batchStoreBoard: "Tablero de {store}",

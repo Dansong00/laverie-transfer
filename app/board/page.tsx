@@ -196,6 +196,12 @@ async function BatchDetail({ id, store, admin, locale }: {
           </OrderSheet>;
         }) : <p className="empty-group">{t(locale, "boardNoRemainingSentence")}</p>}
       </div>
+      {(canCheck || canCorrectTravel || (atDestination && waiting.length > 1 && processing.length > 0)) && <div className="btn-row secondary-actions">
+        {atDestination && waiting.length > 1 && processing.length > 0 && <StoreButton outline label={t(locale, "boardStartProcessingMany", { count: waiting.length })} command={{ ...command, action: "startProcessing", orderKeys: waiting }} />}
+        {canCheck && <Link className="btn btn-outline" href={`/orders?store=${store}&contents=${encodeURIComponent(id)}`}>{t(locale, "boardCheckSent")}</Link>}
+        {canCorrectTravel && <TravelCorrection key={detail.version} command={{ ...correction, kind: "correctTravelPhase" }}
+          label={t(locale, travel === "sent" ? "boardBackToPlanned" : "boardBackToSent")} />}
+      </div>}
       <HistoryTimeline locale={locale} origin={origin} destination={detail.destination} entries={history}
         currentPhases={section ? orders.length ? orders.map(item => item.membership.phase) : [travel ?? "planned"] : []} />
       {detail.emptyCorrections.length > 0 && <section>
@@ -206,12 +212,6 @@ async function BatchDetail({ id, store, admin, locale }: {
           <small className="op-id">{t(locale, "operationIdLabel", { id: c.operationId })}</small>
         </div>)}
       </section>}
-      {(canCheck || canCorrectTravel || (atDestination && waiting.length > 1 && processing.length > 0)) && <div className="btn-row secondary-actions">
-        {atDestination && waiting.length > 1 && processing.length > 0 && <StoreButton outline label={t(locale, "boardStartProcessingMany", { count: waiting.length })} command={{ ...command, action: "startProcessing", orderKeys: waiting }} />}
-        {canCheck && <Link className="btn btn-outline" href={`/orders?store=${store}&contents=${encodeURIComponent(id)}`}>{t(locale, "boardCheckSent")}</Link>}
-        {canCorrectTravel && <TravelCorrection key={detail.version} command={{ ...correction, kind: "correctTravelPhase" }}
-          label={t(locale, travel === "sent" ? "boardBackToPlanned" : "boardBackToSent")} />}
-      </div>}
       {(dock || hint) && <div className="dock-pin">
         {dock?.node}
         {hint && <p className="btn-hint">{hint}</p>}
