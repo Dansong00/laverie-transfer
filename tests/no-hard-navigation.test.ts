@@ -11,8 +11,16 @@ test("hard location replace and reload are banned under app/", async () => {
   const [reload] = await eslint.lintText("location.reload();\n", {
     filePath: "app/ui/example.tsx",
   });
+  const [documentReload] = await eslint.lintText("document.location.reload();\n", {
+    filePath: "app/board/example.tsx",
+  });
+  const [computedReload] = await eslint.lintText('window.location["reload"]();\n', {
+    filePath: "app/board/example.tsx",
+  });
   expect(replace?.messages.map((item) => item.message)).toEqual([message]);
   expect(reload?.messages.map((item) => item.message)).toEqual([message]);
+  expect(documentReload?.messages.map((item) => item.message)).toEqual([message]);
+  expect(computedReload?.messages.map((item) => item.message)).toEqual([message]);
 });
 
 test("the sign-out button remains the only app exemption", async () => {

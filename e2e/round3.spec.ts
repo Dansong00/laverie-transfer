@@ -184,8 +184,12 @@ test("a stale move-back shows the error inside the sheet and refresh recovers", 
     await moveBack.getByRole("button", { name: en.moveBack }).click();
     await expect(page.getByText(en.boardSomeoneElseChanged)).toBeVisible();
     await expect(page.getByRole("button", { name: en.boardReviewConflict, exact: true })).toBeVisible();
+    await expect(page.getByText("This batch changed, refresh.")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: en.refreshBatch, exact: true })).toHaveCount(0);
     await expect(page.locator("button.order-row").filter({ hasText: ticket })).toContainText(en.phaseProcessing);
     await page.getByRole("button", { name: en.boardReviewConflict, exact: true }).click();
+    await expect(page.getByText(en.boardSomeoneElseChanged)).toHaveCount(0);
+    await expect(page.getByText("This batch changed, refresh.")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("button.order-row").filter({ hasText: ticket })).toContainText(en.phaseProcessing);

@@ -340,24 +340,31 @@ const laverie = {
         if (!filename.includes("/app/")) return {};
         const signOutRedirect = filename.endsWith("/app/ui/sign-out-button.tsx");
         if (signOutRedirect) return {};
+        function propertyName(node) {
+          if (!node || node.type !== "MemberExpression") return null;
+          if (!node.computed && node.property.type === "Identifier") return node.property.name;
+          if (node.computed && node.property.type === "Literal" && typeof node.property.value === "string") {
+            return node.property.value;
+          }
+          return null;
+        }
         function isLocationObject(node) {
           if (!node) return false;
           if (node.type === "Identifier" && node.name === "location") return true;
+          if (node.type !== "MemberExpression" || propertyName(node) !== "location") return false;
           return (
-            node.type === "MemberExpression" &&
-            !node.computed &&
             node.object.type === "Identifier" &&
-            (node.object.name === "window" || node.object.name === "globalThis") &&
-            node.property.type === "Identifier" &&
-            node.property.name === "location"
+            (node.object.name === "window" ||
+              node.object.name === "globalThis" ||
+              node.object.name === "document")
           );
         }
         return {
           CallExpression(node) {
             const callee = node.callee;
-            if (callee.type !== "MemberExpression" || callee.computed) return;
-            if (callee.property.type !== "Identifier") return;
-            if (callee.property.name !== "replace" && callee.property.name !== "reload") return;
+            if (callee.type !== "MemberExpression") return;
+            const method = propertyName(callee);
+            if (method !== "replace" && method !== "reload") return;
             if (!isLocationObject(callee.object)) return;
             context.report({ node, messageId: "noHardNavigation" });
           },

@@ -180,6 +180,8 @@ test("a second tab conflict rolls back, shows the banner, and waits for Review",
     await otherPage.getByRole("dialog").getByRole("button", { name: en.boardMarkReady, exact: true }).click();
     await expect(otherPage.getByText(en.boardSomeoneElseChanged)).toBeVisible();
     await expect(otherPage.getByRole("button", { name: en.boardReviewConflict, exact: true })).toBeVisible();
+    await expect(otherPage.getByText("This batch changed, refresh.")).toHaveCount(0);
+    await expect(otherPage.getByRole("button", { name: en.refreshBatch, exact: true })).toHaveCount(0);
     await expect(otherPage.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "processing");
     await expect(otherPage.locator(".dock-pin .btn")).toBeDisabled();
     await mkdir(artifacts, { recursive: true });
@@ -187,6 +189,8 @@ test("a second tab conflict rolls back, shows the banner, and waits for Review",
     await otherPage.screenshot({ path: artifacts + "/conflict-banner-390.png" });
     await otherPage.getByRole("button", { name: en.boardReviewConflict, exact: true }).click();
     await expect(otherPage.getByText(en.boardSomeoneElseChanged)).toHaveCount(0);
+    await expect(otherPage.getByText("This batch changed, refresh.")).toHaveCount(0);
+    await expect(otherPage.getByRole("button", { name: en.refreshBatch, exact: true })).toHaveCount(0);
     await expect(otherPage.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
     await expect(otherPage.locator(".dock-pin .btn")).toBeEnabled();
   } finally {

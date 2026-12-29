@@ -75,6 +75,7 @@ export function BatchDetail({
       return outcome;
     }
     if (!outcome.ok && outcome.code === "BATCH_VERSION_CONFLICT") {
+      parent.setMessage("");
       dispatch({ type: "saveConflict", seq, orderNumbers });
       return outcome;
     }
@@ -139,6 +140,7 @@ export function BatchDetail({
       startTransition(() => router.refresh());
       return;
     }
+    parent.setMessage("");
     dispatch({ type: "reviewed", snapshot: latest, tinted: reviewTint(stateRef.current.confirmed, latest) });
   }
 
@@ -201,7 +203,7 @@ export function BatchDetail({
   const history = snapshot.history;
 
   return <BoardChangesOverride value={value}>
-    {(parent.message || parent.uncertain) && <div className="banner banner-warn" role="alert">
+    {!state.conflict && (parent.message || parent.uncertain) && <div className="banner banner-warn" role="alert">
       <p>{parent.message}</p>
       {parent.uncertain
         ? <button className="btn btn-outline" disabled={parent.busy} onClick={() => void recoverPending()}>{t(locale, "checkPending")}</button>
