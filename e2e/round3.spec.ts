@@ -69,8 +69,14 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     expect(summaryText.toLowerCase()).toContain(en.handoffHistory.toLowerCase());
     expect(summaryText).toMatch(/Step \d+ of 7/);
     expect(summaryText.toLowerCase()).not.toContain("sent the batch");
+    await expect(history).toHaveJSProperty("open", false);
+    expect(await summary.evaluate(node => getComputedStyle(node).borderBottomWidth)).toBe("0px");
+    expect(await summary.evaluate(node => getComputedStyle(node).paddingTop)).toBe(
+      await summary.evaluate(node => getComputedStyle(node).paddingBottom),
+    );
     await summary.click();
     await expect(history).toHaveJSProperty("open", true);
+    expect(await summary.evaluate(node => getComputedStyle(node).borderBottomWidth)).toBe("1px");
     await contrast(page);
 
     await confirmAction(page, en.boardMarkBatchReceived);
@@ -90,6 +96,8 @@ test("Round 3 move-back, dock, history and return hint", async ({ page, context 
     });
     expect(visibleNumber).toBe(first);
     await expect(order.locator(".acc-order > summary")).not.toContainText("received the batch");
+    await expect(order.locator("details.acc-order")).toHaveJSProperty("open", false);
+    expect(await order.locator(".acc-order > summary").evaluate(node => getComputedStyle(node).borderBottomWidth)).toBe("0px");
     await expect(order.locator(".ocard-last")).toContainText("received the batch");
     await expect(order.getByRole("button", { name: en.boardStartProcessing })).toBeVisible();
     await contrast(page);

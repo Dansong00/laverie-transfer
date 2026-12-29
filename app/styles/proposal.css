@@ -328,9 +328,10 @@ html:has(.dock-pin),
 .batch-screen .secondary-actions + .acc { margin-top: 16px; }
 .acc > summary {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 44px; padding: 12px 16px 8px; cursor: pointer; list-style: none;
+  min-height: 44px; padding: 12px 16px; cursor: pointer; list-style: none;
   border-bottom: 1px solid hsl(var(--divider));
 }
+.acc:not([open]) > summary { border-bottom: 0; }
 .acc > summary::-webkit-details-marker { display: none; }
 .acc-kicker, .acc-kicker h2, .sheet .acc-kicker h2 {
   margin: 0; font-family: var(--font-sans); font-size: 13px; font-weight: 700;
