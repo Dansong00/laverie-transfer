@@ -754,7 +754,7 @@ a.order-row { grid-template-columns: auto minmax(0, 1fr) 58px 96px 16px; }
 .e2e-page[data-screen^="batch-"] .orders-card { margin: 0 0 8px; }
 .e2e-page[data-screen^="batch-"] .order-row { min-height: 44px; }
 .e2e-page[data-screen^="batch-"] .history-card { margin: 0 0 6px; }
-.e2e-page[data-screen^="batch-"] .btn-row { margin: 2px 0 0; gap: 6px; }
+.e2e-page[data-screen^="batch-"] .btn-row { margin: 16px 0; gap: 6px; }
 .e2e-page[data-screen^="batch-"] .btn-hint { margin-top: -2px; }
 .e2e-page[data-screen^="batch-"] .e2e-body { padding-bottom: 16px; }
 .e2e-page[data-screen^="order-"] .e2e-body { padding-bottom: 20px; }

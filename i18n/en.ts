@@ -80,7 +80,7 @@ export const en = {
   boardCancelled: "Cancelled",
   boardNoRemaining: "No remaining orders",
   boardEditPlan: "Edit batch",
-  boardCheckSent: "Check sent contents",
+  boardCheckSent: "Review batch",
   boardBackToPlanned: "Move batch back to Planned",
   boardBackToSent: "Move batch back to Sent",
   batchStoreBoard: "{store} board",
