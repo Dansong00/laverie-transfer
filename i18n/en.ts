@@ -188,6 +188,7 @@ export const en = {
   savedChanges: "Saved",
   notSaved: "Not saved",
   retrySave: "Retry",
+  batchChangedReview: "This batch changed. Review the updated orders, then confirm again.",
   addOrders: "Add orders",
   addOneOrder: "Add 1 order",
   addManyOrders: "Add {count} orders",

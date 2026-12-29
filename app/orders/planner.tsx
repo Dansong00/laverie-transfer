@@ -28,7 +28,7 @@ type Props = {
 };
 
 export function Planner({ eligibleNumbers, locale, staffId, origin, storeName, children, trip, admin }: Props) {
-  const { busy, message, uncertain, submit } = useBatchChange(staffId, origin, locale);
+  const { busy, message, uncertain, submit } = useBatchChange(staffId, origin, locale, trip?.id ?? "new");
   const [selection, setSelection] = useState<string[]>([]);
   const [removed, setRemoved] = useState(false);
   const add = eligibleSelection(eligibleNumbers, selection);

@@ -6,6 +6,7 @@ import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import { travelPhaseIndex, travelPhases } from "../../transfer/phases";
 import type { StoreAction, PhaseCorrection } from "../../transfer/commands";
+import { confirmationStillCurrent } from "../command-identity";
 import { useBoardChanges } from "../board/store-actions";
 import { OrderNumber } from "./order-number";
 import { returnPanelCopy } from "./return-hint";
@@ -56,6 +57,8 @@ function useSwipeClose(onClose: () => void, enabled: boolean) {
 
 export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, due, overdue, showReturnHint, ready, total, latest, latestTime, advance, back, children }: Props) {
   const [view, setView] = useState<"closed" | "order" | "advance" | "back">("closed");
+  const [lockedAdvance, setLockedAdvance] = useState<StoreAction | null>(null);
+  const [lockedBack, setLockedBack] = useState<Omit<Extract<PhaseCorrection, { kind: "stepBackOrder" }>, "reason"> | null>(null);
   const [menu, setMenu] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
@@ -72,8 +75,20 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
   const close = () => {
     if (busy) return;
     setMenu(false);
+    setLockedAdvance(null);
+    setLockedBack(null);
     setView("closed");
   };
+  const advanceDialog = confirmationStillCurrent(lockedAdvance, advance) ? lockedAdvance : null;
+  const backDialog = confirmationStillCurrent(lockedBack, back) ? lockedBack : null;
+  if (view === "advance" && lockedAdvance && !advanceDialog) {
+    setLockedAdvance(null);
+    setView("closed");
+  }
+  if (view === "back" && lockedBack && !backDialog) {
+    setLockedBack(null);
+    setView("order");
+  }
   const title = [customerAccessibleLabel(number, name), due].filter(Boolean).join(", ");
   const forwardLabel = t(locale, phase === "received" ? "boardStartProcessing" : "boardMarkReady");
   const backPhase = phase === "processing" ? "received" : "processing";
@@ -114,7 +129,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
           {back && <button type="button" className="more-btn" aria-haspopup="menu" aria-expanded={menu}
             aria-label={t(locale, "moreOrderActions")} onClick={() => setMenu(!menu)}><Dots /></button>}
           {menu && back && <div className="more-menu" role="menu">
-            <button type="button" role="menuitem" onClick={() => { setMessage(""); setMenu(false); setView("back"); }}>{backLabel}</button>
+            <button type="button" role="menuitem" onClick={() => { setMessage(""); setMenu(false); setLockedBack(back); setView("back"); }}>{backLabel}</button>
           </div>}
         </div>
         <div className="ocard-status">
@@ -128,19 +143,19 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
         <div className="ocard-next">
           {showReturnHint && <p className="info-band">{returnPanelCopy(locale, ready, total)}</p>}
           {advance && <div className="act-row">
-            <button className="btn btn-order" disabled={disabled} onClick={() => setView("advance")}>{forwardLabel}</button>
+            <button className="btn btn-order" disabled={disabled} onClick={() => { if (!advance) return; setLockedAdvance(advance); setView("advance"); }}>{forwardLabel}</button>
           </div>}
         </div>
       </article>
       {children}
     </Sheet>}
-    {view === "advance" && advance && <ConfirmSheet open title={forwardLabel} disabled={disabled}
-      prompt={t(locale, "boardConfirmAction", { action: forwardLabel, id: batch })} cancelLabel={t(locale, "cancel")}
-      onClose={() => setView("order")} onConfirm={() => { if (!disabled) { close(); void submit(advance); } }} />}
-    {view === "back" && back && <StepBackSheet chips title={t(locale, "moveBackTitle", { phase: phaseLabel(locale, backPhase) })} locale={locale} disabled={disabled}
+    {view === "advance" && advanceDialog && <ConfirmSheet open title={t(locale, advanceDialog.action === "startProcessing" ? "boardStartProcessing" : "boardMarkReady")} disabled={disabled}
+      prompt={t(locale, "boardConfirmAction", { action: t(locale, advanceDialog.action === "startProcessing" ? "boardStartProcessing" : "boardMarkReady"), id: advanceDialog.batchId })} cancelLabel={t(locale, "cancel")}
+      onClose={() => { setLockedAdvance(null); setView("order"); }} onConfirm={() => { if (!disabled) { const command = advanceDialog; close(); void submit(command); } }} />}
+    {view === "back" && backDialog && <StepBackSheet chips title={t(locale, "moveBackTitle", { phase: phaseLabel(locale, backPhase) })} locale={locale} disabled={disabled}
       description={t(locale, "moveBackNeedReason", { from: phaseLabel(locale, phase), to: phaseLabel(locale, backPhase) })}
       alert={message} uncertain={uncertain} recoverBusy={busy}
       onRecover={() => { if (uncertain) void submit(); else window.location.reload(); }}
-      onClose={() => { setMessage(""); setView("order"); }} onSave={reason => { void submit({ ...back, reason }); }} />}
+      onClose={() => { setMessage(""); setLockedBack(null); setView("order"); }} onSave={reason => { void submit({ ...backDialog, reason }); }} />}
   </>;
 }

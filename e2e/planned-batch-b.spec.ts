@@ -404,3 +404,86 @@ test("a recovered undo stays on the batch that lost the removal", async ({ page,
     await plan.cleanup();
   }
 });
+
+test("a version conflict on Mark sent refreshes the batch and requires confirmation again", async ({ page, context }) => {
+  const first = "RB-SEND-1";
+  const second = "RB-SEND-2";
+  const plan = await openPlan(page, context, "+12125550179", [first, second]);
+  try {
+    await page.evaluate(async ({ batch, order }) => {
+      const response = await fetch("/api/batches", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          operationId: crypto.randomUUID(),
+          kind: "updateBatch",
+          origin: "soho",
+          batchId: batch,
+          expectedVersion: 1,
+          add: [order],
+          remove: [],
+        }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+    }, { batch: plan.batch, order: second });
+
+    const posts: { action?: string; expectedVersion?: number }[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "POST" || new URL(request.url()).pathname !== "/api/batches") return;
+      try {
+        posts.push(request.postDataJSON() as { action?: string; expectedVersion?: number });
+      } catch {
+        posts.push({});
+      }
+    });
+
+    await page.locator(".dock-pin").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
+    await expect(page.getByText(en.batchChangedReview, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) })).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toHaveCount(0);
+    expect(posts.filter((post) => post.action === "send")).toEqual([
+      expect.objectContaining({ action: "send", expectedVersion: 1 }),
+    ]);
+
+    await page.locator(".dock-pin").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
+    await expect(page.getByText(t("en", "ordersSentStatus", { batch: plan.batch }))).toBeVisible();
+  } finally {
+    await plan.cleanup();
+  }
+});
+
+test("a version conflict on Cancel batch refreshes the batch and requires confirmation again", async ({ page, context }) => {
+  const first = "RB-CAN-1";
+  const second = "RB-CAN-2";
+  const plan = await openPlan(page, context, "+12125550180", [first, second]);
+  try {
+    await page.evaluate(async ({ batch, order }) => {
+      const response = await fetch("/api/batches", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          operationId: crypto.randomUUID(),
+          kind: "updateBatch",
+          origin: "soho",
+          batchId: batch,
+          expectedVersion: 1,
+          add: [order],
+          remove: [],
+        }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+    }, { batch: plan.batch, order: second });
+
+    await page.getByRole("button", { name: en.ordersCancelBatch, exact: true }).click();
+    await page.getByRole("button", { name: en.yesCancelBatch, exact: true }).click();
+    await expect(page.getByText(en.batchChangedReview, { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: plan.batch, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: t("en", "removeFromBatch", { id: second }) })).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toHaveCount(0);
+    expect((await plan.pool.query("select cancelled_at from batches where id=$1", [plan.batch])).rows[0].cancelled_at).toBeNull();
+  } finally {
+    await plan.cleanup();
+  }
+});

@@ -10,6 +10,7 @@ import { OrderNumber } from "../ui/order-number";
 import { StepBackSheet } from "../ui/stepback-sheet";
 import { Banner } from "../ui/banner";
 import { Toast } from "../ui/toast";
+import { commandIdentity } from "../command-identity";
 import { useBatchChange } from "../use-batch-change";
 
 const Changes = createContext<(ReturnType<typeof useBatchChange> & { locale: Locale }) | null>(null);
@@ -48,11 +49,6 @@ export function BoardChanges({ staffId, store, children, locale, batchId, replay
 }
 
 type ConfirmOrder = { number: string; name: string; phase: string };
-
-function commandIdentity(command: { batchId: string; expectedVersion: number; kind: string; action?: string; orderKeys?: { orderNumber: string }[] }) {
-  const orders = command.orderKeys?.map((order) => order.orderNumber).join(",") ?? "";
-  return `${command.kind}:${command.action ?? ""}:${command.batchId}:${command.expectedVersion}:${orders}`;
-}
 
 export function StoreButton({ command, label, outline = false, className = "", prompt, orders }: {
   command: StoreAction; label: string; outline?: boolean; className?: string; prompt?: string; orders?: ConfirmOrder[];

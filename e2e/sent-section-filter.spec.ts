@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createSafeTestPool } from "../tests/helpers/safe-test-database";
 import { t, type Locale } from "../i18n";
 import { en } from "../i18n/en";
+import { es } from "../i18n/es";
 import { cleanTransfers, signIn } from "./transfer-fixtures";
 
 function filterLabels(locale: Locale) {
@@ -58,7 +59,8 @@ test("Sent can be hidden from the board section filter and stays in lifecycle or
     await page.goto("/");
     await page.getByLabel(en.language).selectOption("es");
     await page.getByRole("button", { name: en.saveLanguage }).click();
-    await expect(page.getByRole("heading", { name: t("es", "profile"), exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: es.profile, exact: true })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
     await page.goto("/board?store=soho");
     await page.locator("summary").filter({ hasText: t("es", "boardSections") }).click();
     await expect(page.locator(".view-panel .view-option")).toHaveText(filterLabels("es"));

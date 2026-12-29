@@ -12,12 +12,19 @@ export type PendingCommand = {
   batchId?: unknown;
   add?: unknown;
   remove?: unknown;
+  reason?: unknown;
 };
 
 export type PendingRead =
   | { status: "missing" }
   | { status: "corrupt"; key: string }
   | { status: "ok"; key: string; raw: string; command: PendingCommand };
+
+export const pendingOperationTtlMs = 24 * 60 * 60 * 1000;
+
+type StoredPending = PendingCommand & {
+  savedAt?: unknown;
+};
 
 export function pendingStorePrefix(staffId: string, origin: string) {
   return `planned-batch:${staffId}:${origin}:`;
@@ -29,6 +36,17 @@ function pendingBatchSlot(batchId?: string | null) {
 
 export function pendingBatchPrefix(staffId: string, origin: string, batchId?: string | null) {
   return `${pendingStorePrefix(staffId, origin)}${pendingBatchSlot(batchId)}:`;
+}
+
+export function plannerRecoveryPrefix(staffId: string, origin: string, batchId?: string | null) {
+  return pendingBatchPrefix(staffId, origin, batchId ?? "new");
+}
+
+export function pendingOperationSlot(key: string, storePrefix: string) {
+  if (!key.startsWith(storePrefix)) return null;
+  const rest = key.slice(storePrefix.length);
+  const split = rest.lastIndexOf(":");
+  return split === -1 ? rest : rest.slice(0, split);
 }
 
 function storageKeys(storage: PendingStorage) {
@@ -43,14 +61,45 @@ function storageKeys(storage: PendingStorage) {
 const operationIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function parseCommand(raw: string): PendingCommand | null {
+function parseJson(raw: string): unknown {
   try {
-    const value = JSON.parse(raw) as unknown;
-    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-    return value as PendingCommand;
+    return JSON.parse(raw) as unknown;
   } catch {
     return null;
   }
+}
+
+function asCommand(value: unknown): PendingCommand | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as PendingCommand;
+}
+
+function unwrapPending(raw: string): { raw: string; command: PendingCommand; savedAt: number | null } | null {
+  const value = parseJson(raw);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as StoredPending & { body?: unknown };
+  if (typeof record.body === "string" && typeof record.savedAt === "number") {
+    const command = asCommand(parseJson(record.body));
+    if (!command) return null;
+    return { raw: record.body, command, savedAt: record.savedAt };
+  }
+  const command = asCommand(record);
+  if (!command) return null;
+  const savedAt = typeof record.savedAt === "number" ? record.savedAt : null;
+  if (savedAt === null) return { raw, command, savedAt };
+  const commandBody = { ...record };
+  delete commandBody.savedAt;
+  return { raw: JSON.stringify(commandBody), command, savedAt };
+}
+
+function expired(savedAt: number | null, now: number) {
+  return savedAt !== null && now - savedAt > pendingOperationTtlMs;
+}
+
+function wrapPendingBody(body: string, now: number) {
+  const command = asCommand(parseJson(body));
+  if (!command) return body;
+  return JSON.stringify({ ...command, savedAt: now });
 }
 
 function legacyOperationId(storePrefix: string, key: string) {
@@ -63,7 +112,7 @@ function pendingSlot(command: PendingCommand) {
   return typeof command.batchId === "string" && command.batchId ? command.batchId : "new";
 }
 
-export function migrateLegacyPendingOperations(storage: PendingStorage, storePrefix: string) {
+export function migrateLegacyPendingOperations(storage: PendingStorage, storePrefix: string, now = Date.now()) {
   try {
     for (const key of storageKeys(storage)) {
       const operationId = legacyOperationId(storePrefix, key);
@@ -73,12 +122,12 @@ export function migrateLegacyPendingOperations(storage: PendingStorage, storePre
         storage.removeItem(key);
         continue;
       }
-      const command = parseCommand(raw);
-      if (!command) {
+      const pending = unwrapPending(raw);
+      if (!pending || expired(pending.savedAt, now)) {
         storage.removeItem(key);
         continue;
       }
-      const nextKey = `${storePrefix}${pendingSlot(command)}:${operationId}`;
+      const nextKey = `${storePrefix}${pendingSlot(pending.command)}:${operationId}`;
       if (!writePendingOperation(storage, nextKey, raw)) continue;
       storage.removeItem(key);
     }
@@ -87,21 +136,31 @@ export function migrateLegacyPendingOperations(storage: PendingStorage, storePre
   }
 }
 
-export function readPendingOperation(storage: PendingStorage, prefix: string): PendingRead {
+function readStored(storage: PendingStorage, key: string, now: number) {
+  const raw = storage.getItem(key);
+  if (!raw) {
+    storage.removeItem(key);
+    return { status: "missing" as const };
+  }
+  const pending = unwrapPending(raw);
+  if (!pending) {
+    storage.removeItem(key);
+    return { status: "corrupt" as const, key };
+  }
+  if (expired(pending.savedAt, now)) {
+    storage.removeItem(key);
+    return { status: "missing" as const };
+  }
+  return { status: "ok" as const, key, raw: pending.raw, command: pending.command };
+}
+
+export function readPendingOperation(storage: PendingStorage, prefix: string, now = Date.now()): PendingRead {
   try {
     for (const key of storageKeys(storage)) {
       if (!key.startsWith(prefix)) continue;
-      const raw = storage.getItem(key);
-      if (!raw) {
-        storage.removeItem(key);
-        continue;
-      }
-      const command = parseCommand(raw);
-      if (!command) {
-        storage.removeItem(key);
-        return { status: "corrupt", key };
-      }
-      return { status: "ok", key, raw, command };
+      const stored = readStored(storage, key, now);
+      if (stored.status === "missing") continue;
+      return stored;
     }
   } catch {
     return { status: "missing" };
@@ -109,24 +168,18 @@ export function readPendingOperation(storage: PendingStorage, prefix: string): P
   return { status: "missing" };
 }
 
-export function recoverPendingOperations(storage: PendingStorage, prefix: string) {
+export function recoverPendingOperations(storage: PendingStorage, prefix: string, now = Date.now()) {
   const pending: { key: string; raw: string; command: PendingCommand }[] = [];
   const corruptKeys: string[] = [];
   try {
     for (const key of storageKeys(storage)) {
       if (!key.startsWith(prefix)) continue;
-      const raw = storage.getItem(key);
-      if (!raw) {
-        storage.removeItem(key);
+      const stored = readStored(storage, key, now);
+      if (stored.status === "corrupt") {
+        corruptKeys.push(stored.key);
         continue;
       }
-      const command = parseCommand(raw);
-      if (!command) {
-        storage.removeItem(key);
-        corruptKeys.push(key);
-        continue;
-      }
-      pending.push({ key, raw, command });
+      if (stored.status === "ok") pending.push({ key: stored.key, raw: stored.raw, command: stored.command });
     }
   } catch {
     return { pending: [], corruptKeys };
@@ -152,9 +205,14 @@ export function openPendingStorage(open: () => PendingStorage): PendingStorage |
   }
 }
 
-export function persistOutgoingChange(storage: PendingStorage | null, key: string, body: string) {
+export function persistOutgoingChange(
+  storage: PendingStorage | null,
+  key: string,
+  body: string,
+  now = Date.now(),
+) {
   if (!storage) return false;
-  return writePendingOperation(storage, key, body);
+  return writePendingOperation(storage, key, wrapPendingBody(body, now));
 }
 
 export function clearPendingOperation(storage: PendingStorage, key: string) {
