@@ -1,16 +1,14 @@
-type BatchEditorStatus =
+type SaveOutcome = "idle" | "saving" | "saved" | "failed" | "conflict";
+type CommandStatus =
   | "idle"
-  | "saving"
-  | "saved"
-  | "failed"
-  | "conflict"
   | "confirming-send"
   | "sending"
   | "confirming-cancel"
   | "cancelling";
 
 export type BatchEditorState = {
-  status: BatchEditorStatus;
+  save: SaveOutcome;
+  command: CommandStatus;
   rowIds: string[];
   retryable: boolean;
   conflictVersion: number | null;
@@ -31,7 +29,8 @@ export type BatchEditorEvent =
 
 export function initialBatchEditorState(): BatchEditorState {
   return {
-    status: "idle",
+    save: "idle",
+    command: "idle",
     rowIds: [],
     retryable: false,
     conflictVersion: null,
@@ -39,60 +38,66 @@ export function initialBatchEditorState(): BatchEditorState {
 }
 
 export function editorSaveStatus(state: BatchEditorState): "saved" | "saving" | "error" {
-  if (state.status === "saving" || state.status === "sending" || state.status === "cancelling") return "saving";
-  if (state.status === "failed") return "error";
+  if (state.save === "saving" || state.command === "sending" || state.command === "cancelling") return "saving";
+  if (state.save === "failed") return "error";
   return "saved";
 }
 
 export function editorConfirmingSend(state: BatchEditorState) {
-  return state.status === "confirming-send";
+  return state.command === "confirming-send";
 }
 
 export function editorConfirmingCancel(state: BatchEditorState) {
-  return state.status === "confirming-cancel";
+  return state.command === "confirming-cancel";
+}
+
+function commandBusy(state: BatchEditorState) {
+  return state.save === "saving" || state.command === "sending" || state.command === "cancelling";
 }
 
 export function batchEditorReducer(state: BatchEditorState, event: BatchEditorEvent): BatchEditorState {
   switch (event.type) {
     case "saveStarted":
-      return { ...state, status: "saving", rowIds: event.rowIds, retryable: false };
+      return { ...state, save: "saving", rowIds: event.rowIds, retryable: false };
     case "saveSucceeded":
       return {
         ...state,
-        status: "saved",
+        save: "saved",
         rowIds: event.rowIds,
         retryable: false,
         conflictVersion: null,
       };
     case "saveFailed":
-      return { ...state, status: "failed", retryable: true };
+      return { ...state, save: "failed", retryable: true };
     case "retryStarted":
-      if (state.status === "conflict" || !state.retryable) return state;
-      return { ...state, status: "saving", retryable: false };
+      if (state.save === "conflict" || !state.retryable) return state;
+      return { ...state, save: "saving", retryable: false };
     case "askSend":
-      if (state.status === "saving" || state.status === "sending" || state.status === "cancelling") return state;
-      return { ...state, status: "confirming-send" };
+      if (commandBusy(state)) return state;
+      return { ...state, command: "confirming-send" };
     case "sendStarted":
-      return { ...state, status: "sending", retryable: false };
+      return { ...state, command: "sending", retryable: false };
     case "askCancel":
-      if (state.status === "saving" || state.status === "sending" || state.status === "cancelling") return state;
-      return { ...state, status: "confirming-cancel" };
+      if (commandBusy(state)) return state;
+      return { ...state, command: "confirming-cancel" };
     case "cancelStarted":
-      return { ...state, status: "cancelling", retryable: false };
+      return { ...state, command: "cancelling", retryable: false };
     case "dismissConfirm":
-      if (state.status !== "confirming-send" && state.status !== "confirming-cancel") return state;
-      return { ...state, status: "idle" };
+      if (state.command !== "confirming-send" && state.command !== "confirming-cancel") return state;
+      return { ...state, command: "idle" };
     case "conflict":
       return {
         ...state,
-        status: "conflict",
+        save: "conflict",
+        command: "idle",
         retryable: false,
         conflictVersion: typeof event.version === "number" ? event.version : state.conflictVersion,
       };
     case "conflictSettled":
       return {
         ...state,
-        status: "saved",
+        save: "saved",
+        command: "idle",
         retryable: false,
         conflictVersion: null,
       };

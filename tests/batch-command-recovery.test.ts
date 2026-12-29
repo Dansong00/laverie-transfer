@@ -134,6 +134,68 @@ test("prepare persists a new outgoing change with savedAt and finish clears it",
   expect(pendingStorePrefix("staff-1", "soho")).toBe("planned-batch:staff-1:soho:");
 });
 
+test("retry reuses the outstanding idempotency key and stored body", () => {
+  const storage = memoryStorage();
+  const first = preparePendingSubmit({
+    storage,
+    staffId: "staff-1",
+    origin: "soho",
+    batchId: "SOHO-B001",
+    change: {
+      kind: "updateBatch",
+      origin: "soho",
+      batchId: "SOHO-B001",
+      expectedVersion: 1,
+      add: [],
+      remove: [{ orderNumber: "1", note: "Removed" }],
+    },
+    operationId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    now: 1_700_000_000_000,
+  });
+  expect(first.ok).toBe(true);
+  if (!first.ok) return;
+  const retry = preparePendingSubmit({
+    storage,
+    staffId: "staff-1",
+    origin: "soho",
+    batchId: "SOHO-B001",
+    operationId: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff",
+    now: 1_700_000_000_000,
+  });
+  expect(retry.ok).toBe(true);
+  if (!retry.ok) return;
+  expect(retry.key).toBe(first.key);
+  expect(retry.body).toBe(first.body);
+  expect(retry.body).toContain('"operationId":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"');
+});
+
+test("a missing or invalid savedAt entry is kept so a legacy pending change can still recover", () => {
+  const storage = memoryStorage({
+    "planned-batch:staff-1:soho:SOHO-B001:legacy": JSON.stringify({
+      kind: "updateBatch",
+      batchId: "SOHO-B001",
+      add: [],
+      remove: [{ orderNumber: "1" }],
+    }),
+    "planned-batch:staff-1:soho:SOHO-B001:invalid": JSON.stringify({
+      kind: "updateBatch",
+      batchId: "SOHO-B001",
+      add: ["2"],
+      remove: [],
+      savedAt: "yesterday",
+    }),
+  });
+  const recovered = recoverScopedPending({
+    storage,
+    staffId: "staff-1",
+    origin: "soho",
+    batchId: "SOHO-B001",
+  });
+  expect(recovered.status).toBe("pending");
+  expect(storage.getItem("planned-batch:staff-1:soho:SOHO-B001:legacy")).toBeTruthy();
+  expect(storage.getItem("planned-batch:staff-1:soho:SOHO-B001:invalid")).toBeTruthy();
+});
+
 test("expired pending operations are not recovered", () => {
   const now = Date.UTC(2026, 11, 28, 12, 0, 0);
   const storage = memoryStorage();

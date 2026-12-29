@@ -487,3 +487,47 @@ test("a version conflict on Cancel batch refreshes the batch and requires confir
     await plan.cleanup();
   }
 });
+
+test("opening or dismissing Send or Cancel after a failed save keeps Not saved and Retry", async ({ page, context }) => {
+  const first = "RB-FAIL-1";
+  const second = "RB-FAIL-2";
+  const plan = await openPlan(page, context, "+12125550185", [first, second]);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/batches", (route) => route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "BATCH_ORDERS_INELIGIBLE",
+        message: "Orders no longer eligible: " + first,
+        values: { orders: first },
+      }),
+    }), { times: 1 });
+    await page.getByRole("button", { name: t("en", "removeFromBatch", { id: first }) }).click();
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+
+    await page.locator(".dock-pin").getByRole("button", { name: en.ordersMarkSent, exact: true }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: en.notYet, exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+    await expect(page.locator(".rb-status.is-error")).toBeVisible();
+
+    await page.getByRole("button", { name: en.ordersCancelBatch, exact: true }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: en.keepBatch, exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+    await expect(page.locator(".rb-status.is-error")).toBeVisible();
+  } finally {
+    await page.unroute("**/api/batches");
+    await plan.cleanup();
+  }
+});

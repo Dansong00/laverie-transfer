@@ -14,10 +14,10 @@ function reduce(state: BatchEditorState, event: Parameters<typeof batchEditorRed
 
 test("the editor starts idle and a membership save moves it to saving", () => {
   const idle = initialBatchEditorState();
-  expect(idle.status).toBe("idle");
+  expect(idle.save).toBe("idle");
   expect(editorSaveStatus(idle)).toBe("saved");
   const saving = reduce(idle, { type: "saveStarted", rowIds: ["1"] });
-  expect(saving.status).toBe("saving");
+  expect(saving.save).toBe("saving");
   expect(saving.rowIds).toEqual(["1"]);
   expect(editorSaveStatus(saving)).toBe("saving");
 });
@@ -27,7 +27,7 @@ test("a confirmed save moves saving to saved", () => {
     reduce(initialBatchEditorState(), { type: "saveStarted", rowIds: ["1"] }),
     { type: "saveSucceeded", rowIds: ["1"] },
   );
-  expect(saved.status).toBe("saved");
+  expect(saved.save).toBe("saved");
   expect(editorSaveStatus(saved)).toBe("saved");
 });
 
@@ -36,7 +36,7 @@ test("a transport failure moves saving to failed and keeps a retry target", () =
     reduce(initialBatchEditorState(), { type: "saveStarted", rowIds: ["2"] }),
     { type: "saveFailed" },
   );
-  expect(failed.status).toBe("failed");
+  expect(failed.save).toBe("failed");
   expect(failed.retryable).toBe(true);
   expect(editorSaveStatus(failed)).toBe("error");
 });
@@ -46,30 +46,30 @@ test("a version conflict drops the stale retry target and settles so staff can c
     reduce(initialBatchEditorState(), { type: "sendStarted" }),
     { type: "conflict", version: 4 },
   );
-  expect(conflict.status).toBe("conflict");
+  expect(conflict.save).toBe("conflict");
   expect(conflict.retryable).toBe(false);
   expect(conflict.conflictVersion).toBe(4);
-  expect(reduce(conflict, { type: "retryStarted" }).status).toBe("conflict");
+  expect(reduce(conflict, { type: "retryStarted" }).save).toBe("conflict");
   const settled = reduce(conflict, { type: "conflictSettled" });
-  expect(settled.status).toBe("saved");
+  expect(settled.save).toBe("saved");
   expect(settled.retryable).toBe(false);
   expect(settled.conflictVersion).toBeNull();
   expect(editorSaveStatus(settled)).toBe("saved");
 });
 
-test("send and cancel confirmations are explicit states", () => {
+test("send and cancel confirmations are explicit command states", () => {
   const confirmingSend = reduce(initialBatchEditorState(), { type: "askSend" });
-  expect(confirmingSend.status).toBe("confirming-send");
+  expect(confirmingSend.command).toBe("confirming-send");
   expect(editorConfirmingSend(confirmingSend)).toBe(true);
-  expect(reduce(confirmingSend, { type: "dismissConfirm" }).status).toBe("idle");
+  expect(reduce(confirmingSend, { type: "dismissConfirm" }).command).toBe("idle");
   const sending = reduce(confirmingSend, { type: "sendStarted" });
-  expect(sending.status).toBe("sending");
+  expect(sending.command).toBe("sending");
   expect(editorSaveStatus(sending)).toBe("saving");
 
   const confirmingCancel = reduce(initialBatchEditorState(), { type: "askCancel" });
-  expect(confirmingCancel.status).toBe("confirming-cancel");
+  expect(confirmingCancel.command).toBe("confirming-cancel");
   expect(editorConfirmingCancel(confirmingCancel)).toBe(true);
-  expect(reduce(confirmingCancel, { type: "cancelStarted" }).status).toBe("cancelling");
+  expect(reduce(confirmingCancel, { type: "cancelStarted" }).command).toBe("cancelling");
 });
 
 test("a send conflict does not keep a send retry target", () => {
@@ -77,9 +77,23 @@ test("a send conflict does not keep a send retry target", () => {
     reduce(reduce(initialBatchEditorState(), { type: "askSend" }), { type: "sendStarted" }),
     { type: "conflict", version: 5 },
   );
-  expect(conflict.status).toBe("conflict");
+  expect(conflict.save).toBe("conflict");
   expect(conflict.retryable).toBe(false);
-  expect(reduce(conflict, { type: "retryStarted" }).status).toBe("conflict");
+  expect(reduce(conflict, { type: "retryStarted" }).save).toBe("conflict");
+});
+
+test("a cancel conflict drops the retry target so staff must confirm again", () => {
+  const conflict = reduce(
+    reduce(reduce(initialBatchEditorState(), { type: "askCancel" }), { type: "cancelStarted" }),
+    { type: "conflict", version: 6 },
+  );
+  expect(conflict.save).toBe("conflict");
+  expect(conflict.command).toBe("idle");
+  expect(conflict.retryable).toBe(false);
+  expect(reduce(conflict, { type: "retryStarted" }).retryable).toBe(false);
+  const settled = reduce(conflict, { type: "conflictSettled" });
+  expect(settled.save).toBe("saved");
+  expect(settled.command).toBe("idle");
 });
 
 test("retry from failed returns to saving", () => {
@@ -90,5 +104,32 @@ test("retry from failed returns to saving", () => {
     ),
     { type: "retryStarted" },
   );
-  expect(saving.status).toBe("saving");
+  expect(saving.save).toBe("saving");
+});
+
+test("opening or dismissing Send or Cancel after a failed save keeps Not saved and Retry", () => {
+  const failed = reduce(
+    reduce(initialBatchEditorState(), { type: "saveStarted", rowIds: ["1"] }),
+    { type: "saveFailed" },
+  );
+  const confirmingSend = reduce(failed, { type: "askSend" });
+  expect(confirmingSend.command).toBe("confirming-send");
+  expect(confirmingSend.save).toBe("failed");
+  expect(editorSaveStatus(confirmingSend)).toBe("error");
+  expect(confirmingSend.retryable).toBe(true);
+  const dismissedSend = reduce(confirmingSend, { type: "dismissConfirm" });
+  expect(dismissedSend.command).toBe("idle");
+  expect(dismissedSend.save).toBe("failed");
+  expect(editorSaveStatus(dismissedSend)).toBe("error");
+  expect(dismissedSend.retryable).toBe(true);
+
+  const confirmingCancel = reduce(failed, { type: "askCancel" });
+  expect(confirmingCancel.command).toBe("confirming-cancel");
+  expect(confirmingCancel.save).toBe("failed");
+  expect(editorSaveStatus(confirmingCancel)).toBe("error");
+  const dismissedCancel = reduce(confirmingCancel, { type: "dismissConfirm" });
+  expect(dismissedCancel.command).toBe("idle");
+  expect(dismissedCancel.save).toBe("failed");
+  expect(editorSaveStatus(dismissedCancel)).toBe("error");
+  expect(dismissedCancel.retryable).toBe(true);
 });
