@@ -110,13 +110,27 @@ export function BatchDetail({
     const row = stateRef.current.rows[orderNumber];
     if (!row?.command) return;
     const seq = ++seqRef.current;
-    dispatch({ type: "saveStarted", seq, command: row.command, orderNumbers: commandOrderNumbers(row.command).length ? commandOrderNumbers(row.command) : [orderNumber] });
-    const targets = commandOrderNumbers(row.command);
-    const orderNumbers = targets.length ? targets : [orderNumber];
+    const named = commandOrderNumbers(row.command);
+    const orderNumbers = named.length
+      ? named
+      : stateRef.current.snapshot.orders.filter((order) => order.active).map((order) => order.orderNumber);
+    dispatch({ type: "saveStarted", seq, command: row.command, orderNumbers });
     const outcome = row.operationId
       ? await parent.submit(row.command, false, true, { parallel: true, operationId: row.operationId })
       : await parent.submit(undefined, false, true, { parallel: true });
     await finish(row.command, seq, orderNumbers, outcome);
+  }
+
+  async function recoverPending() {
+    const outcome = await parent.submit(undefined, false, true, { parallel: true });
+    if (outcome.ok && outcome.snapshot) {
+      dispatch({
+        type: "reviewed",
+        snapshot: outcome.snapshot,
+        tinted: reviewTint(stateRef.current.confirmed, outcome.snapshot),
+      });
+    }
+    return outcome;
   }
 
   async function reviewConflict() {
@@ -135,6 +149,7 @@ export function BatchDetail({
     runCommand,
     retryRow,
     reviewConflict,
+    recoverPending,
   };
 
   const snapshot = state.snapshot;
@@ -186,6 +201,12 @@ export function BatchDetail({
   const history = snapshot.history;
 
   return <BoardChangesOverride value={value}>
+    {(parent.message || parent.uncertain) && <div className="banner banner-warn" role="alert">
+      <p>{parent.message}</p>
+      {parent.uncertain
+        ? <button className="btn btn-outline" disabled={parent.busy} onClick={() => void recoverPending()}>{t(locale, "checkPending")}</button>
+        : <button className="btn btn-outline" onClick={() => startTransition(() => router.refresh())}>{t(locale, "refreshBatch")}</button>}
+    </div>}
     <div className="store-band" />
     <div className={`e2e-body${dock || hint ? " has-dock" : ""}`}>
       {state.conflict && <div className="conflict-banner" role="alert">

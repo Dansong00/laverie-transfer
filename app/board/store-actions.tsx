@@ -23,6 +23,7 @@ type BoardChangeApi = ReturnType<typeof useBatchChange> & {
   runCommand: (change: BatchChange, options?: BatchSubmitOptions) => Promise<BatchSubmitResult>;
   retryRow: (orderNumber: string) => Promise<void>;
   reviewConflict: () => Promise<void>;
+  recoverPending: () => Promise<BatchSubmitResult>;
 };
 
 const Changes = createContext<BoardChangeApi | null>(null);
@@ -45,14 +46,15 @@ export function BoardChanges({ staffId, store, children, locale, batchId, replay
     runCommand: (change, options) => changes.submit(change, false, Boolean(batchId), { parallel: Boolean(batchId), ...options }),
     retryRow: async () => undefined,
     reviewConflict: async () => undefined,
+    recoverPending: () => changes.submit(undefined, false, Boolean(batchId)),
   }}>
     {children}
-    {changes.message || changes.uncertain ? <Banner>
+    {!batchId && (changes.message || changes.uncertain) ? <Banner>
       <p>{changes.message}</p>
       {changes.uncertain
-        ? <button className="btn btn-outline" disabled={changes.busy} onClick={() => void changes.submit(undefined, false, Boolean(batchId))}>{t(locale, "checkPending")}</button>
+        ? <button className="btn btn-outline" disabled={changes.busy} onClick={() => void changes.submit()}>{t(locale, "checkPending")}</button>
         : <RefreshBatchButton locale={locale} />}
-    </Banner> : <Toast message={replayed ? t(locale, "alreadySaved") : ""} />}
+    </Banner> : !batchId ? <Toast message={replayed ? t(locale, "alreadySaved") : ""} /> : null}
   </Changes.Provider>;
 }
 

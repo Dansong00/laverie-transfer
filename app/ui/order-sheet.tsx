@@ -74,7 +74,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
       window.setTimeout(() => button?.focus({ preventScroll: true }), 0);
     }
   }, [view]);
-  const { runCommand, submit, busy, uncertain, message, setMessage, dockLocked } = useBoardChanges();
+  const { runCommand, recoverPending, busy, uncertain, message, setMessage, dockLocked } = useBoardChanges();
   const disabled = uncertain || dockLocked || saveStatus === "saving";
   const close = () => {
     setMenu(false);
@@ -161,7 +161,7 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
     {view === "back" && backDialog && <StepBackSheet chips title={t(locale, "moveBackTitle", { phase: phaseLabel(locale, backPhase) })} locale={locale} disabled={disabled}
       description={t(locale, "moveBackNeedReason", { from: phaseLabel(locale, phase), to: phaseLabel(locale, backPhase) })}
       alert={message} uncertain={uncertain} recoverBusy={busy}
-      onRecover={() => { if (uncertain) void submit(); else startTransition(() => router.refresh()); }}
+      onRecover={() => { if (uncertain) void recoverPending(); else startTransition(() => router.refresh()); }}
       onClose={() => { setMessage(""); setLockedBack(null); setView("order"); }} onSave={reason => { const command = { ...backDialog, reason }; close(); void runCommand(command); }} />}
   </div>;
 }

@@ -151,12 +151,10 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
         const writePrefix = pendingBatchPrefix(staffId, origin, slot ?? "new");
         const retryId = options?.operationId;
         const key =
-          outstanding.status === "ok" && !parallel
+          outstanding.status === "ok" && (!change || !parallel)
             ? outstanding.key
             : writePrefix + (retryId ?? crypto.randomUUID());
-        const operationPrefix = outstanding.status === "ok"
-          ? key.slice(0, key.lastIndexOf(":") + 1)
-          : writePrefix;
+        const operationPrefix = key.slice(0, key.lastIndexOf(":") + 1);
         const body = change
           ? JSON.stringify({ operationId: key.slice(operationPrefix.length), ...change })
           : outstanding.status === "ok"
