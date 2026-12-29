@@ -16,6 +16,8 @@ function render(overrides: Partial<Trip>, locale: "en" | "es" = "en") {
 
 test("mixed progress distinguishes waiting, in progress and ready", () => {
   const html = render({});
+  expect(html).toContain("Processing</li>");
+  expect(render({}, "es")).toContain("En proceso</li>");
   expect(html).toContain("1 of 4 ready");
   expect(html).toContain("1 waiting · 2 in progress");
   expect(html.match(/aria-current="step"/g)).toHaveLength(1);

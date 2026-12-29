@@ -5,7 +5,7 @@ import type { BoardSnapshot } from "../../transfer/board-snapshot";
 type Trip = Pick<BoardSnapshot,
   "section" | "origin" | "destination" | "phaseCounts" | "ready" | "total" | "contentsChanged">;
 
-const stops = ["journeyOut", "journeyCare", "journeyBack", "journeyHome"] as const;
+const stops = ["journeyOut", "phaseProcessing", "journeyBack", "journeyHome"] as const;
 
 function Marker({ step }: { step: number }) {
   return <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"

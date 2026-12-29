@@ -49,7 +49,6 @@ export const en = {
   storageUnavailable: "Browser storage is unavailable or full, so this change was not sent. Free space or allow storage, then try again.",
   journeyTitle: "Batch journey",
   journeyOut: "Outbound",
-  journeyCare: "In care",
   journeyBack: "Returning",
   journeyHome: "Back",
   journeyReceive: "Awaiting receipt at {store}",

@@ -51,7 +51,6 @@ export const es = {
   storageUnavailable: "El almacenamiento del navegador no está disponible o está lleno, así que este cambio no se envió. Libera espacio o permite el almacenamiento e inténtalo de nuevo.",
   journeyTitle: "Recorrido del lote",
   journeyOut: "Ida",
-  journeyCare: "En tienda",
   journeyBack: "Regreso",
   journeyHome: "Devuelto",
   journeyReceive: "Pendiente de recepción en {store}",
