@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, startTransition, useContext, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import type { StoreId } from "../../db/stores";
@@ -11,9 +12,20 @@ import { StepBackSheet } from "../ui/stepback-sheet";
 import { Banner } from "../ui/banner";
 import { Toast } from "../ui/toast";
 import { commandIdentity } from "../command-identity";
-import { useBatchChange } from "../use-batch-change";
+import { useBatchChange, type BatchSubmitOptions, type BatchSubmitResult } from "../use-batch-change";
+import type { BatchChange } from "../../transfer/commands";
+import type { BatchDetailState } from "./batch-detail-state";
 
-const Changes = createContext<(ReturnType<typeof useBatchChange> & { locale: Locale }) | null>(null);
+type BoardChangeApi = ReturnType<typeof useBatchChange> & {
+  locale: Locale;
+  dockLocked: boolean;
+  detail: BatchDetailState | null;
+  runCommand: (change: BatchChange, options?: BatchSubmitOptions) => Promise<BatchSubmitResult>;
+  retryRow: (orderNumber: string) => Promise<void>;
+  reviewConflict: () => Promise<void>;
+};
+
+const Changes = createContext<BoardChangeApi | null>(null);
 
 export function useBoardChanges() {
   const changes = useContext(Changes);
@@ -25,27 +37,36 @@ export function BoardChanges({ staffId, store, children, locale, batchId, replay
   locale: Locale; staffId: string; store: StoreId; children: ReactNode; batchId?: string; replayed: boolean;
 }) {
   const changes = useBatchChange(staffId, store, locale, batchId);
-  const [saved, setSaved] = useState(false);
-  useEffect(() => {
-    const key = `board-saved:${staffId}:${store}`;
-    const timer = window.setTimeout(() => {
-      try {
-        const target = sessionStorage.getItem(key);
-        sessionStorage.removeItem(key);
-        if (target && target === batchId) setSaved(true);
-      } catch { /* Tab storage is optional. */ }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [staffId, store, batchId]);
-  return <Changes.Provider value={{ ...changes, locale }}>
+  return <Changes.Provider value={{
+    ...changes,
+    locale,
+    dockLocked: false,
+    detail: null,
+    runCommand: (change, options) => changes.submit(change, false, Boolean(batchId), { parallel: Boolean(batchId), ...options }),
+    retryRow: async () => undefined,
+    reviewConflict: async () => undefined,
+  }}>
     {children}
     {changes.message || changes.uncertain ? <Banner>
       <p>{changes.message}</p>
       {changes.uncertain
-        ? <button className="btn btn-outline" disabled={changes.busy} onClick={() => void changes.submit()}>{t(locale, "checkPending")}</button>
-        : <button className="btn btn-outline" onClick={() => window.location.reload()}>{t(locale, "refreshBatch")}</button>}
-    </Banner> : <Toast message={replayed ? t(locale, "alreadySaved") : saved ? t(locale, "saved") : ""} />}
+        ? <button className="btn btn-outline" disabled={changes.busy} onClick={() => void changes.submit(undefined, false, Boolean(batchId))}>{t(locale, "checkPending")}</button>
+        : <RefreshBatchButton locale={locale} />}
+    </Banner> : <Toast message={replayed ? t(locale, "alreadySaved") : ""} />}
   </Changes.Provider>;
+}
+
+export function BoardChangesOverride({ value, children }: { value: BoardChangeApi; children: ReactNode }) {
+  return <Changes.Provider value={value}>{children}</Changes.Provider>;
+}
+
+function RefreshBatchButton({ locale }: { locale: Locale }) {
+  const router = useRouter();
+  return <button className="btn btn-outline" onClick={() => {
+    startTransition(() => {
+      router.refresh();
+    });
+  }}>{t(locale, "refreshBatch")}</button>;
 }
 
 type ConfirmOrder = { number: string; name: string; phase: string };
@@ -53,21 +74,21 @@ type ConfirmOrder = { number: string; name: string; phase: string };
 export function StoreButton({ command, label, outline = false, className = "", prompt, orders }: {
   command: StoreAction; label: string; outline?: boolean; className?: string; prompt?: string; orders?: ConfirmOrder[];
 }) {
-  const { locale, submit, uncertain, busy } = useBoardChanges();
+  const { locale, runCommand, uncertain, busy, dockLocked } = useBoardChanges();
   const [locked, setLocked] = useState<null | {
     command: StoreAction;
     label: string;
     prompt: string;
     orders?: ConfirmOrder[];
   }>(null);
-  const disabled = uncertain || busy;
+  const disabled = uncertain || busy || dockLocked;
   const livePrompt = prompt ?? t(locale, "boardConfirmAction", { action: label, id: command.batchId });
   const dialog = locked && commandIdentity(locked.command) === commandIdentity(command) ? locked : null;
   return <>
     <button className={`${outline ? "btn btn-outline" : "btn"} ${className}`.trim()} type="button" disabled={disabled} onClick={() => setLocked({ command, label, prompt: livePrompt, orders })}>{label}</button>
     {dialog && <ConfirmSheet open title={dialog.label} prompt={dialog.prompt}
       disabled={disabled} cancelLabel={t(locale, "cancel")} onClose={() => setLocked(null)}
-      onConfirm={() => { if (!disabled) void submit(dialog.command); }}>
+      onConfirm={() => { if (!disabled) void runCommand(dialog.command); }}>
       {dialog.orders && <ul className="cf-list">{dialog.orders.map(order => <li key={order.number}>
         <OrderNumber className="cf-num" value={order.number} />
         <span className="cf-nm"><b>{order.name}</b></span>
@@ -83,15 +104,15 @@ export function StoreButton({ command, label, outline = false, className = "", p
 export function TravelCorrection({ command, label }: {
   command: Omit<Extract<PhaseCorrection, { kind: "correctTravelPhase" }>, "reason">; label: string;
 }) {
-  const { locale, uncertain, busy, submit } = useBoardChanges();
+  const { locale, uncertain, busy, dockLocked, runCommand } = useBoardChanges();
   const [locked, setLocked] = useState<null | {
     command: Omit<Extract<PhaseCorrection, { kind: "correctTravelPhase" }>, "reason">;
     label: string;
   }>(null);
   const dialog = locked && commandIdentity(locked.command) === commandIdentity(command) ? locked : null;
   return <>
-    <button className="btn btn-outline" disabled={uncertain || busy} onClick={() => setLocked({ command, label })}>{label}</button>
+    <button className="btn btn-outline" disabled={uncertain || busy || dockLocked} onClick={() => setLocked({ command, label })}>{label}</button>
     {dialog && <StepBackSheet locale={locale} title={dialog.label} description={t(locale, "boardConfirmAction", { action: dialog.label, id: dialog.command.batchId })}
-      disabled={uncertain || busy} onClose={() => setLocked(null)} onSave={reason => { const current = dialog.command; setLocked(null); void submit({ ...current, reason }); }} />}
+      disabled={uncertain || busy || dockLocked} onClose={() => setLocked(null)} onSave={reason => { const current = dialog.command; setLocked(null); void runCommand({ ...current, reason }); }} />}
   </>;
 }

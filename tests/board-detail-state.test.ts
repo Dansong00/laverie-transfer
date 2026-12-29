@@ -1,0 +1,187 @@
+import { expect, test } from "vitest";
+import {
+  batchDetailReducer,
+  initialBatchDetailState,
+  SHOW_BOARD_SAVED_TOAST,
+} from "../app/board/batch-detail-state";
+import type { BoardSnapshot } from "../transfer/board-snapshot";
+import { applyOptimisticCommand } from "../transfer/board-snapshot";
+
+function snapshot(overrides: Partial<BoardSnapshot> = {}): BoardSnapshot {
+  return {
+    id: "SOHO-B001",
+    version: 4,
+    origin: "soho",
+    destination: "east_village",
+    cancelledAt: null,
+    contentsChanged: false,
+    contentsConfirmedAt: null,
+    travel: "received",
+    section: "processing",
+    displayPhase: "processing",
+    phaseCounts: { processing: 2, ready_for_return: 1 },
+    total: 3,
+    ready: 1,
+    orders: [
+      order("A", "processing"),
+      order("B", "processing"),
+      order("C", "ready_for_return"),
+    ],
+    history: [],
+    emptyCorrections: [],
+    ...overrides,
+  };
+}
+
+function order(orderNumber: string, phase: string) {
+  return {
+    membershipId: orderNumber,
+    active: true,
+    phase,
+    orderNumber,
+    dueAt: null,
+    customerFirstName: "Sam",
+    customerLastName: "Lee",
+    customerLastInitial: "L",
+    isPersonalDetergent: false,
+  };
+}
+
+const markReadyA = {
+  kind: "runAction" as const,
+  action: "markReady" as const,
+  origin: "soho" as const,
+  store: "east_village" as const,
+  batchId: "SOHO-B001",
+  expectedVersion: 4,
+  orderKeys: [{ storeId: "soho" as const, orderNumber: "A" }],
+};
+
+test("a save starts by switching the row chip and bumping the optimistic version", () => {
+  const started = batchDetailReducer(initialBatchDetailState(snapshot()), {
+    type: "saveStarted",
+    seq: 1,
+    command: markReadyA,
+    orderNumbers: ["A"],
+  });
+  expect(started.snapshot.orders.find((item) => item.orderNumber === "A")?.phase).toBe("ready_for_return");
+  expect(started.snapshot.ready).toBe(2);
+  expect(started.snapshot.version).toBe(5);
+  expect(started.rows.A.status).toBe("saving");
+});
+
+test("a confirmed save applies the server snapshot and tints the changed row", () => {
+  const started = batchDetailReducer(initialBatchDetailState(snapshot()), {
+    type: "saveStarted",
+    seq: 1,
+    command: markReadyA,
+    orderNumbers: ["A"],
+  });
+  const saved = batchDetailReducer(started, {
+    type: "saveSucceeded",
+    seq: 1,
+    snapshot: snapshot({ version: 5, ready: 2, phaseCounts: { processing: 1, ready_for_return: 2 }, orders: [
+      order("A", "ready_for_return"),
+      order("B", "processing"),
+      order("C", "ready_for_return"),
+    ] }),
+    replayed: false,
+    orderNumbers: ["A"],
+  });
+  expect(saved.confirmed.version).toBe(5);
+  expect(saved.rows.A.status).toBe("idle");
+  expect(saved.tinted).toEqual(["A"]);
+  expect(saved.toast).toBe(SHOW_BOARD_SAVED_TOAST ? "saved" : null);
+});
+
+test("a failed save rolls the chip back and keeps a retry command", () => {
+  const started = batchDetailReducer(initialBatchDetailState(snapshot()), {
+    type: "saveStarted",
+    seq: 1,
+    command: markReadyA,
+    orderNumbers: ["A"],
+  });
+  const failed = batchDetailReducer(started, {
+    type: "saveFailed",
+    seq: 1,
+    orderNumbers: ["A"],
+    operationId: "op-1",
+    command: markReadyA,
+  });
+  expect(failed.snapshot.orders.find((item) => item.orderNumber === "A")?.phase).toBe("processing");
+  expect(failed.snapshot.version).toBe(4);
+  expect(failed.rows.A).toMatchObject({ status: "failed", operationId: "op-1" });
+});
+
+test("a version conflict restores the confirmed snapshot and locks the dock", () => {
+  const started = batchDetailReducer(initialBatchDetailState(snapshot()), {
+    type: "saveStarted",
+    seq: 1,
+    command: markReadyA,
+    orderNumbers: ["A"],
+  });
+  const conflict = batchDetailReducer(started, { type: "saveConflict", seq: 1, orderNumbers: ["A"] });
+  expect(conflict.snapshot.orders.find((item) => item.orderNumber === "A")?.phase).toBe("processing");
+  expect(conflict.conflict).toBe(true);
+  expect(conflict.dockLocked).toBe(true);
+});
+
+test("an older success does not overwrite a newer confirmed snapshot", () => {
+  const first = batchDetailReducer(initialBatchDetailState(snapshot()), {
+    type: "saveStarted",
+    seq: 1,
+    command: markReadyA,
+    orderNumbers: ["A"],
+  });
+  const secondCommand = { ...markReadyA, expectedVersion: 5, orderKeys: [{ storeId: "soho" as const, orderNumber: "B" }] };
+  const second = batchDetailReducer(first, {
+    type: "saveStarted",
+    seq: 2,
+    command: secondCommand,
+    orderNumbers: ["B"],
+  });
+  const newer = snapshot({
+    version: 6,
+    ready: 3,
+    section: "ready_for_return",
+    displayPhase: "ready_for_return",
+    phaseCounts: { ready_for_return: 3 },
+    orders: [order("A", "ready_for_return"), order("B", "ready_for_return"), order("C", "ready_for_return")],
+  });
+  const afterSecond = batchDetailReducer(second, {
+    type: "saveSucceeded",
+    seq: 2,
+    snapshot: newer,
+    replayed: false,
+    orderNumbers: ["B"],
+  });
+  const afterFirst = batchDetailReducer(afterSecond, {
+    type: "saveSucceeded",
+    seq: 1,
+    snapshot: snapshot({ version: 5, ready: 2, orders: [
+      order("A", "ready_for_return"),
+      order("B", "processing"),
+      order("C", "ready_for_return"),
+    ] }),
+    replayed: false,
+    orderNumbers: ["A"],
+  });
+  expect(afterFirst.confirmed.version).toBe(6);
+  expect(afterFirst.snapshot.orders.find((item) => item.orderNumber === "B")?.phase).toBe("ready_for_return");
+  expect(afterFirst.rows.A.status).toBe("idle");
+});
+
+test("moving an order back from ready for return updates the optimistic chip", () => {
+  const moved = applyOptimisticCommand(snapshot(), {
+    kind: "stepBackOrder",
+    origin: "soho",
+    store: "east_village",
+    batchId: "SOHO-B001",
+    expectedVersion: 4,
+    orderKey: { storeId: "soho", orderNumber: "C" },
+    reason: "Needs more drying",
+  });
+  expect(moved.orders.find((item) => item.orderNumber === "C")?.phase).toBe("processing");
+  expect(moved.ready).toBe(0);
+  expect(moved.section).toBe("processing");
+});

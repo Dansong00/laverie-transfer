@@ -1,7 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createSafeTestPool } from "../tests/helpers/safe-test-database";
-import { batchErrors } from "../i18n/batch-errors";
 import { t } from "../i18n";
 import { en } from "../i18n/en";
 import { cleanTransfers, confirmAction, sendPlannedBatch, signIn } from "./transfer-fixtures";
@@ -183,13 +182,10 @@ test("a stale move-back shows the error inside the sheet and refresh recovers", 
     await moveBack.getByLabel(en.moveBackNoteOptional).fill("keep this note");
     await pool.query("update batches set version = version + 1 where id = $1", [batch]);
     await moveBack.getByRole("button", { name: en.moveBack }).click();
-    const alert = moveBack.getByRole("alert");
-    await expect(alert).toBeVisible();
-    await expect(alert).toContainText(batchErrors.BATCH_VERSION_CONFLICT.en);
-    await expect(moveBack.getByRole("button", { name: en.moveBack })).toBeDisabled();
-    await expect(moveBack.getByRole("button", { name: en.reasonMislabeled })).toHaveAttribute("aria-pressed", "true");
-    await expect(moveBack.getByLabel(en.moveBackNoteOptional)).toHaveValue("keep this note");
-    await alert.getByRole("button", { name: en.refreshBatch }).click();
+    await expect(page.getByText(en.boardSomeoneElseChanged)).toBeVisible();
+    await expect(page.getByRole("button", { name: en.boardReviewConflict, exact: true })).toBeVisible();
+    await expect(page.locator("button.order-row").filter({ hasText: ticket })).toContainText(en.phaseProcessing);
+    await page.getByRole("button", { name: en.boardReviewConflict, exact: true }).click();
     await expect(page.getByRole("heading", { name: batch, exact: true })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("button.order-row").filter({ hasText: ticket })).toContainText(en.phaseProcessing);

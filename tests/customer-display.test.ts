@@ -8,9 +8,16 @@ function handoff(action: string, fromPhase: string, toPhase: string, reason: str
     staffName: "Nia Mensah",
     reason,
     handoff: {
-      action, fromPhase, toPhase, at: new Date("2026-12-01T16:00:00Z"),
+      id: "h1",
+      operationId: "op1",
+      batchId: "SOHO-B001",
+      storeId: "soho",
+      orderNumber: "1",
+      staffId: "s1",
+      action, fromPhase, toPhase, at: "2026-12-01T16:00:00.000Z",
+      corrects: null,
     },
-  } as HistoryEntry;
+  };
 }
 
 test("customerName keeps the full last name and a derived initial", () => {

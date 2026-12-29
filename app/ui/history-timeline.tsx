@@ -1,16 +1,20 @@
-import type { getBatch } from "../../transfer/board";
 import { stores, type StoreId } from "../../db/stores";
 import { t, type Locale, type MessageKey } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
 import { formatEasternTime, formatLocalDate } from "../../i18n/dates";
 import { staffLabel } from "../../staff/label";
 import { travelPhaseIndex, travelPhases } from "../../transfer/phases";
+import type { BoardHistoryEntry } from "../../transfer/board-snapshot";
 import { OrderNumber } from "./order-number";
 
-type History = NonNullable<Awaited<ReturnType<typeof getBatch>>>["history"];
-export type HistoryEntry = History[number];
+type History = BoardHistoryEntry[];
+export type HistoryEntry = BoardHistoryEntry;
 
 const destinationPhases = new Set(["received", "processing", "ready_for_return", "return_sent"]);
+
+function asDate(value: Date | string) {
+  return value instanceof Date ? value : new Date(value);
+}
 
 function stepOf(phase: string) {
   const index = travelPhaseIndex(phase);
@@ -49,7 +53,7 @@ export function latestEvent(locale: Locale, entry: HistoryEntry, origin: string,
     who,
     store,
     verb: verb(locale, entry),
-    time: formatEasternTime(locale, entry.handoff.at),
+    time: formatEasternTime(locale, asDate(entry.handoff.at)),
     line: `${who} ${verb(locale, entry)} ${t(locale, "atStore", { store })}`,
   };
 }
@@ -66,8 +70,9 @@ function description(locale: Locale, entry: HistoryEntry) {
     : phaseLabel(locale, entry.handoff.toPhase);
 }
 
-export function OrderHistory({ entries, locale, origin, destination, phase }: {
+export function OrderHistory({ entries, locale, origin, destination, phase, open, onToggle }: {
   entries: History; locale: Locale; origin: string; destination: string; phase: string;
+  open?: boolean; onToggle?: (open: boolean) => void;
 }) {
   const step = stepOf(phase);
   const count = t(locale, "historyStep", { current: step || entries.length, total: travelPhases.length });
@@ -77,7 +82,7 @@ export function OrderHistory({ entries, locale, origin, destination, phase }: {
       <span>{t(locale, "boardNoHandoffs")}</span>
     </div>;
   }
-  return <details className="acc acc-order">
+  return <details className="acc acc-order" open={open} onToggle={event => onToggle?.(event.currentTarget.open)}>
     <summary aria-label={`${t(locale, "orderHistory")}, ${count}`}>
       <span className="acc-kicker"><h2>{t(locale, "orderHistory")}</h2></span>
       <span className="acc-right"><span className="acc-count">{count}</span><Chevron /></span>
@@ -93,15 +98,16 @@ export function OrderHistory({ entries, locale, origin, destination, phase }: {
             <div className="by"><b>{staffLabel(entry.staffName)}</b> {verb(locale, entry)} {t(locale, "atStore", { store: place })}</div>
             {entry.reason && <div className="exc-note">{t(locale, "boardReason", { reason: entry.reason })}</div>}
           </div>
-          <time className="at" dateTime={entry.handoff.at.toISOString()}>{formatEasternTime(locale, entry.handoff.at)}</time>
+          <time className="at" dateTime={asDate(entry.handoff.at).toISOString()}>{formatEasternTime(locale, asDate(entry.handoff.at))}</time>
         </li>;
       })}
     </ol>
   </details>;
 }
 
-export function HistoryTimeline({ entries, currentPhases, locale, origin, destination }: {
+export function HistoryTimeline({ entries, currentPhases, locale, origin, destination, open, onToggle }: {
   entries: History; currentPhases: string[]; locale: Locale; origin: string; destination: string;
+  open?: boolean; onToggle?: (open: boolean) => void;
 }) {
   const operations = new Map<string, History>();
   for (const entry of entries) {
@@ -120,7 +126,7 @@ export function HistoryTimeline({ entries, currentPhases, locale, origin, destin
       <span>{t(locale, "boardNoHandoffs")}</span>
     </div>;
   }
-  return <details className="acc">
+  return <details className="acc" open={open} onToggle={event => onToggle?.(event.currentTarget.open)}>
     <summary aria-label={`${t(locale, "handoffHistory")}, ${step}`}>
       <span className="acc-kicker"><h2>{t(locale, "handoffHistory")}</h2></span>
       <span className="acc-right"><span className="acc-count">{step}</span><Chevron /></span>
@@ -139,11 +145,11 @@ export function HistoryTimeline({ entries, currentPhases, locale, origin, destin
             {commonReason && <div className="exc-note">{t(locale, "boardReason", { reason: commonReason })}</div>}
             <details className="handoff-step">
               <summary>{t(locale, "operationIdLabel", { id })}</summary>
-              <time className="handoff-date" dateTime={item.handoff.at.toISOString()}>{formatLocalDate(locale, item.handoff.at)}</time>
+              <time className="handoff-date" dateTime={asDate(item.handoff.at).toISOString()}>{formatLocalDate(locale, asDate(item.handoff.at))}</time>
               <div className="handoff-orders">{group.map(entry => <span key={entry.handoff.id}><OrderNumber value={entry.handoff.orderNumber} />{entry.reason && !commonReason && <> · {t(locale, "boardReason", { reason: entry.reason })}</>}</span>)}</div>
             </details>
           </div>
-          <time className="at" dateTime={item.handoff.at.toISOString()}>{formatEasternTime(locale, item.handoff.at)}</time>
+          <time className="at" dateTime={asDate(item.handoff.at).toISOString()}>{formatEasternTime(locale, asDate(item.handoff.at))}</time>
         </li>;
       })}
       {pending.map(phase => <li key={phase} className="todo"><span className="d" aria-hidden="true" /><div><div className="ph">{phaseLabel(locale, phase)}</div></div></li>)}

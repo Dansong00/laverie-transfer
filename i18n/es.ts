@@ -261,6 +261,8 @@ export const es = {
   loading: "Cargando…",
   mobileNumber: "Número de móvil",
   saved: "Guardado.",
+  boardSomeoneElseChanged: "Otra persona cambió este lote.",
+  boardReviewConflict: "Revisar",
   staffRetryChange: "Aún no se ha confirmado. Vuelve a intentar el mismo cambio para comprobarlo.",
   staffAdd: "Añadir personal",
   staffAddMember: "Añadir miembro del personal",

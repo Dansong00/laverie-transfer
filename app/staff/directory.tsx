@@ -53,7 +53,7 @@ export function Directory({ actorId, members, locale }: {
       const result = await response.json();
       localStorage.removeItem(key);
       if (response.status === 401 || response.status === 403) {
-        window.location.replace("/");
+        router.replace("/");
         return;
       }
       if (!response.ok) {
@@ -62,7 +62,7 @@ export function Directory({ actorId, members, locale }: {
       }
       setSuccess(t(locale, result.replayed ? "alreadySaved" : "saved"));
       if (change.kind === "addStaff") setAdding(false);
-      if (change.kind !== "addStaff" && change.targetStaffId === actorId) window.location.replace("/");
+      if (change.kind !== "addStaff" && change.targetStaffId === actorId) router.replace("/");
       else router.refresh();
     } catch {
       setError(t(locale, "staffRetryChange"));

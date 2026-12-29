@@ -326,6 +326,44 @@ const laverie = {
         };
       },
     },
+    "no-hard-navigation": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          noHardNavigation:
+            "Apply the result in place, or use router.refresh() inside startTransition.",
+        },
+      },
+      create(context) {
+        const filename = context.filename.replaceAll("\\", "/");
+        if (!filename.includes("/app/")) return {};
+        const signOutRedirect = filename.endsWith("/app/ui/sign-out-button.tsx");
+        if (signOutRedirect) return {};
+        function isLocationObject(node) {
+          if (!node) return false;
+          if (node.type === "Identifier" && node.name === "location") return true;
+          return (
+            node.type === "MemberExpression" &&
+            !node.computed &&
+            node.object.type === "Identifier" &&
+            (node.object.name === "window" || node.object.name === "globalThis") &&
+            node.property.type === "Identifier" &&
+            node.property.name === "location"
+          );
+        }
+        return {
+          CallExpression(node) {
+            const callee = node.callee;
+            if (callee.type !== "MemberExpression" || callee.computed) return;
+            if (callee.property.type !== "Identifier") return;
+            if (callee.property.name !== "replace" && callee.property.name !== "reload") return;
+            if (!isLocationObject(callee.object)) return;
+            context.report({ node, messageId: "noHardNavigation" });
+          },
+        };
+      },
+    },
     "require-same-origin-json": {
       meta: {
         type: "problem",
@@ -370,6 +408,7 @@ const eslintConfig = defineConfig([
       "laverie/use-display-phase": "error",
       "laverie/no-external-io-in-transaction": "error",
       "laverie/require-same-origin-json": "error",
+      "laverie/no-hard-navigation": "error",
       "laverie/safe-test-database": "error",
     },
   },

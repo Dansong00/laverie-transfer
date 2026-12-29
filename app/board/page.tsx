@@ -1,26 +1,19 @@
-import { BatchJourney } from "./batch-journey";
-import { HistoryTimeline, OrderHistory, latestEvent } from "../ui/history-timeline";
-import { OrderSheet } from "../ui/order-sheet";
-import { BackButton } from "../ui/back-button";
-import { Banner } from "../ui/banner";
 import { Toast } from "../ui/toast";
 import { AppHeader } from "../ui/app-header";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
-import { dueLabel, formatLocalDate, isOverdue } from "../../i18n/dates";
+import { Suspense } from "react";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
-import { displayCustomerName } from "../../cents/customer-display";
 import { stores, type StoreId } from "../../db/stores";
 import { boardSectionChoices } from "../../db/schema";
-import { staffLabel } from "../../staff/label";
 import { requestBoardSections, requestLocale, requestProfile } from "../../staff/request-profile";
 import { getBatch, listBatchesForStore, type Section } from "../../transfer/board";
+import { toBoardSnapshot } from "../../transfer/board-snapshot";
 import { BatchCard } from "./batch-card";
-import { BoardChanges, TravelCorrection, StoreButton } from "./store-actions";
+import { BoardChanges } from "./store-actions";
 import { BoardRefresh, SectionFilter } from "./controls";
 import { RememberBoard } from "./remember-board";
+import { BatchDetail as BatchDetailScreen } from "./batch-detail";
 
 function sectionLabel(locale: Locale, section: Section) {
   switch (section) {
@@ -99,123 +92,11 @@ async function BatchDetail({ id, store, admin, locale }: {
 }) {
   const detail = await getBatch(id);
   if (!detail || ![detail.origin, detail.destination].includes(store)) notFound();
-  const { section, orders, history } = detail;
   const origin = detail.origin as StoreId;
-  if (section === "planned") {
+  if (detail.section === "planned") {
     redirect(store === origin
       ? `/orders?store=${store}&batch=${encodeURIComponent(id)}`
       : `/board?store=${store}`);
   }
-  const command = { kind: "runAction", origin, store, batchId: id, expectedVersion: detail.version } as const;
-  const waiting = orders
-    .filter(({ membership }) => membership.active && membership.phase === "received")
-    .map(({ order }) => ({ storeId: origin, orderNumber: order.orderNumber }));
-  const processing = orders
-    .filter(({ membership }) => membership.active && membership.phase === "processing")
-    .map(({ order }) => ({ storeId: origin, orderNumber: order.orderNumber }));
-  const atDestination = detail.destination === store && !detail.batch.cancelledAt;
-  const correction = { origin, batchId: id, expectedVersion: detail.version };
-  const travel = detail.travel;
-  const canCorrectTravel =
-    admin &&
-    !detail.batch.cancelledAt &&
-    (travel === "sent" || travel === "received") &&
-    orders.every(({ membership }) => membership.active && membership.phase === travel);
-  const canCheck = atDestination && !!section && section !== "returning" && section !== "recently_returned";
-  const destinationName = stores[detail.destination as StoreId];
-  const chipPhase = detail.displayPhase ?? section;
-  const listed = orders.map(({ membership, order }) => ({
-    number: order.orderNumber,
-    name: displayCustomerName({
-      firstName: order.customerFirstName,
-      lastName: order.customerLastName,
-      lastInitial: order.customerLastInitial,
-    }).primary,
-    phase: membership.phase,
-  }));
-  let dock: { node: ReactNode } | null = null;
-  if (atDestination && section === "arriving") {
-    dock = { node: <StoreButton className="dock-btn" label={t(locale, "boardMarkBatchReceived")} prompt={t(locale, "boardReceiveAll", { count: detail.total, batch: id, store: stores[store] })} orders={listed} command={{ ...command, action: "receive" }} /> };
-  } else if (atDestination && processing.length > 0) {
-    dock = { node: <StoreButton className="dock-btn" label={t(locale, "boardMarkRemainingReady", { count: processing.length })} command={{ ...command, action: "markReady", orderKeys: processing }} /> };
-  } else if (atDestination && waiting.length > 1) {
-    dock = { node: <StoreButton className="dock-btn" label={t(locale, "boardStartProcessingMany", { count: waiting.length })} command={{ ...command, action: "startProcessing", orderKeys: waiting }} /> };
-  } else if (atDestination && section === "ready_for_return" && !detail.contentsChanged) {
-    dock = { node: <StoreButton className="dock-btn" label={t(locale, "boardSendReturn")} command={{ ...command, action: "sendReturn" }} /> };
-  } else if (store === origin && section === "returning") {
-    dock = { node: <StoreButton className="dock-btn" label={t(locale, "boardAcknowledgeReturn")} command={{ ...command, action: "acknowledgeReturn" }} /> };
-  }
-  const hint = atDestination && detail.total > 0 && (section === "received" || section === "processing")
-    ? t(locale, "boardSendReturnHint", { total: detail.total }) : "";
-  const firstReady = orders.find(({ membership }) => membership.phase === "ready_for_return")?.order.orderNumber;
-  return <>
-    <div className="store-band" />
-    <div className={`e2e-body${dock || hint ? " has-dock" : ""}`}>
-      <div className="back-row"><BackButton href={"/board?store=" + store}
-        label={t(locale, "batchStoreBoard", { store: stores[store] })}
-        ariaLabel={t(locale, "boardBackToStore", { store: stores[store] })} /></div>
-      <div className="bd-head">
-        <h1 className="flow-title">{id}</h1>
-        {chipPhase && <span className={`badge badge-${chipPhase === "ready_for_return" ? "ready" : String(chipPhase).replaceAll("_", "-")}`}>{phaseLabel(locale, chipPhase)}</span>}
-        {!chipPhase && <span className="badge">{t(locale, detail.batch.cancelledAt ? "boardCancelled" : "boardNoRemaining")}</span>}
-      </div>
-      <p className="meta-line">
-        <span className="route">{stores[origin]} <span className="arrow">→</span> {destinationName}</span>
-        <span>{t(locale, detail.total === 1 ? "boardOneOrder" : "boardManyOrders", { count: detail.total })}</span>
-      </p>
-      <BatchJourney trip={detail} locale={locale} />
-      {section && travel !== "sent" && <p className="lock-line">
-        <span className="lock-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>{t(locale, "batchLocked")}</span>
-        <span className="lock-why">{t(locale, "batchLockedShort")}</span>
-      </p>}
-      {detail.contentsChanged && <Banner>{t(locale, "contentsChanged")}</Banner>}
-      <div className="card ords">
-        <h2 className="group-label">{t(locale, "boardOrders")}</h2>
-        {orders.length && !detail.batch.cancelledAt ? orders.map(({ membership, order }) => {
-          const { orderNumber, customerFirstName, customerLastName, customerLastInitial } = order;
-          const phase = membership.phase;
-          const editable = atDestination && membership.active;
-          const orderKey = { storeId: origin, orderNumber };
-          const action = phase === "received" ? "startProcessing" : "markReady";
-          const orderHistory = history.filter(entry => entry.handoff.orderNumber === orderNumber);
-          const newest = [...orderHistory].reverse().find(entry => entry.handoff.action !== "correctSentMembership");
-          const event = newest ? latestEvent(locale, newest, origin, detail.destination) : null;
-          return <OrderSheet key={membership.id} locale={locale} number={orderNumber}
-            name={displayCustomerName({ firstName: customerFirstName, lastName: customerLastName, lastInitial: customerLastInitial })}
-            origin={stores[origin]} destination={destinationName} batch={id} phase={phase}
-            detergent={order.isPersonalDetergent === true}
-            due={phase === "sent" ? dueLabel(locale, order.dueAt) : undefined}
-            overdue={phase === "sent" && isOverdue(order.dueAt)}
-            showReturnHint={orderNumber === firstReady}
-            ready={detail.ready} total={detail.total}
-            latest={event ? { who: event.who, verb: event.verb, store: event.store } : undefined} latestTime={event?.time}
-            advance={editable && (phase === "received" || phase === "processing") ? { ...command, action, orderKeys: [orderKey] } : undefined}
-            back={editable && (phase === "processing" || phase === "ready_for_return") ? { ...correction, kind: "stepBackOrder", store, orderKey } : undefined}>
-            <OrderHistory locale={locale} phase={phase} origin={origin} destination={detail.destination}
-              entries={orderHistory} />
-          </OrderSheet>;
-        }) : <p className="empty-group">{t(locale, "boardNoRemainingSentence")}</p>}
-      </div>
-      {(canCheck || canCorrectTravel || (atDestination && waiting.length > 1 && processing.length > 0)) && <div className="btn-row secondary-actions">
-        {atDestination && waiting.length > 1 && processing.length > 0 && <StoreButton outline label={t(locale, "boardStartProcessingMany", { count: waiting.length })} command={{ ...command, action: "startProcessing", orderKeys: waiting }} />}
-        {canCheck && <Link className="btn btn-outline" href={`/orders?store=${store}&contents=${encodeURIComponent(id)}`}>{t(locale, "boardCheckSent")}</Link>}
-        {canCorrectTravel && <TravelCorrection key={detail.version} command={{ ...correction, kind: "correctTravelPhase" }}
-          label={t(locale, travel === "sent" ? "boardBackToPlanned" : "boardBackToSent")} />}
-      </div>}
-      <HistoryTimeline locale={locale} origin={origin} destination={detail.destination} entries={history}
-        currentPhases={section ? orders.length ? orders.map(item => item.membership.phase) : [travel ?? "planned"] : []} />
-      {detail.emptyCorrections.length > 0 && <section>
-        <h2 className="group-label">{t(locale, "emptyCorrections")}</h2>
-        {detail.emptyCorrections.map(c => <div className="correction-callout" key={c.operationId}>
-          <strong>{phaseLabel(locale, c.fromPhase)} → {phaseLabel(locale, c.toPhase)}</strong> · {c.reason}
-          <small>{staffLabel(c.staffName)} · {formatLocalDate(locale, c.at)}</small>
-          <small className="op-id">{t(locale, "operationIdLabel", { id: c.operationId })}</small>
-        </div>)}
-      </section>}
-      {(dock || hint) && <div className="dock-pin">
-        {dock?.node}
-        {hint && <p className="btn-hint">{hint}</p>}
-      </div>}
-    </div>
-  </>;
+  return <BatchDetailScreen locale={locale} store={store} admin={admin} initial={toBoardSnapshot(detail)} />;
 }

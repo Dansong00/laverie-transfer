@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { t, type Locale } from "../i18n";
 import { translateApiError } from "../i18n/api-errors";
 import type { StoreId } from "../db/stores";
 import type { BatchChange } from "../transfer/commands";
+import type { BoardSnapshot } from "../transfer/board-snapshot";
 import {
   clearPendingOperation,
   migrateLegacyPendingOperations,
@@ -75,22 +77,50 @@ export type PlannedMemberResult = {
   isPersonalDetergent: boolean | null;
 };
 export type BatchSubmitResult =
-  | { ok: true; version: number; batchId: string; replayed: boolean; sent: boolean; cancelled: boolean; members?: PlannedMemberResult[] }
-  | { ok: false; pending?: boolean; code?: string; version?: number; members?: PlannedMemberResult[] };
+  | {
+      ok: true;
+      version: number;
+      batchId: string;
+      replayed: boolean;
+      sent: boolean;
+      cancelled: boolean;
+      members?: PlannedMemberResult[];
+      snapshot?: BoardSnapshot;
+      operationId?: string;
+    }
+  | {
+      ok: false;
+      pending?: boolean;
+      code?: string;
+      version?: number;
+      members?: PlannedMemberResult[];
+      snapshot?: BoardSnapshot;
+      operationId?: string;
+    };
+
+export type BatchSubmitOptions = { operationId?: string; parallel?: boolean };
 
 export function useBatchChange(staffId: string, origin: StoreId, locale: Locale, batchId?: string) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const pending = useRef(false);
+  const inflight = useRef(0);
   const storePrefix = pendingStorePrefix(staffId, origin);
   const scopedPrefix = batchId ? pendingBatchPrefix(staffId, origin, batchId) : storePrefix;
 
   const submit = useCallback(
-    async (change?: BatchChange, checkOnly = false, stay = false): Promise<BatchSubmitResult> => {
-      if (pending.current) return { ok: false, pending: true };
+    async (
+      change?: BatchChange,
+      checkOnly = false,
+      stay = false,
+      options?: BatchSubmitOptions,
+    ): Promise<BatchSubmitResult> => {
+      const parallel = Boolean(options?.parallel);
+      if (!parallel && pending.current) return { ok: false, pending: true };
       pending.current = true;
-      let navigating = false;
+      inflight.current += 1;
       try {
         const storage = browserStorage();
         if (!storage) {
@@ -113,14 +143,17 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
           setMessage(t(locale, "previousUnconfirmed"));
           return { ok: false };
         }
-        if (change && outstanding.status === "ok") {
+        if (change && outstanding.status === "ok" && !parallel) {
           setUncertain(true);
           setMessage(t(locale, "checkBeforeAnother"));
           return { ok: false };
         }
         const writePrefix = pendingBatchPrefix(staffId, origin, slot ?? "new");
+        const retryId = options?.operationId;
         const key =
-          outstanding.status === "ok" ? outstanding.key : writePrefix + crypto.randomUUID();
+          outstanding.status === "ok" && !parallel
+            ? outstanding.key
+            : writePrefix + (retryId ?? crypto.randomUUID());
         const operationPrefix = outstanding.status === "ok"
           ? key.slice(0, key.lastIndexOf(":") + 1)
           : writePrefix;
@@ -149,7 +182,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
           setMessage(t(locale, "storageUnavailable"));
           return { ok: false };
         }
-        setBusy(true);
+        if (!parallel) setBusy(true);
         async function request(statusOnly: boolean) {
           const response = await fetch(statusOnly ? "/api/batches?check=1" : "/api/batches", {
             method: "POST",
@@ -175,12 +208,12 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
           setMessage(t(locale, "retryToFinish"));
           return { ok: false };
         }
+        const operationId = key.slice(key.lastIndexOf(":") + 1);
         if (response.status === 401) {
           // A status check can follow a committed write even when the initial response was lost.
           if (change && !checkOnly) clearPendingOperation(storage, key);
-          navigating = true;
-          window.location.replace("/");
-          return { ok: false };
+          router.replace("/");
+          return { ok: false, operationId };
         }
         const result = await response.json();
         clearPendingOperation(storage, key);
@@ -190,21 +223,25 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
           const reported = Number(result.values?.version);
           return {
             ok: false,
+            operationId,
             code: typeof result.error === "string" ? result.error : undefined,
             ...(Number.isInteger(reported) && { version: reported }),
             ...(Array.isArray(result.members) && { members: result.members }),
+            ...(result.snapshot && { snapshot: result.snapshot as BoardSnapshot }),
           };
         }
         const saved = {
-          ok: true,
+          ok: true as const,
           version: result.result.version,
           batchId: result.result.batchId,
           replayed: Boolean(result.replayed),
           sent: Boolean(result.result.sent),
           cancelled: Boolean(result.result.cancelled),
+          operationId,
           ...(Array.isArray(result.result.members) && { members: result.result.members }),
+          ...(result.result.snapshot && { snapshot: result.result.snapshot as BoardSnapshot }),
         };
-        if (stay && !saved.sent && !saved.cancelled && !result.result.board && !result.result.contents) {
+        if (stay && !saved.sent && !saved.cancelled && !result.result.contents) {
           setMessage("");
           return saved;
         }
@@ -214,26 +251,21 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
         else if (!result.result.cancelled) params.set("batch", result.result.batchId);
         if (result.replayed) params.set("saved", "again");
         const onBoard = Boolean(result.result.board || result.result.sent);
-        if (result.result.board && !result.replayed) {
-          // Carry confirmed success across the full-page navigation.
-          try { sessionStorage.setItem(`board-saved:${staffId}:${origin}`, result.result.batchId); }
-          catch { /* Feedback is optional when tab storage is unavailable. */ }
-        }
-        navigating = true;
-        window.location.replace((onBoard ? "/board?" : "/orders?") + params);
+        router.replace((onBoard ? "/board?" : "/orders?") + params);
         return saved;
       } catch {
         setUncertain(true);
         setMessage(t(locale, "retryToCheck"));
         return { ok: false };
       } finally {
-        if (!navigating) {
+        inflight.current = Math.max(0, inflight.current - 1);
+        if (inflight.current === 0) {
           pending.current = false;
           setBusy(false);
         }
       }
     },
-    [batchId, locale, origin, scopedPrefix, staffId, storePrefix],
+    [batchId, locale, origin, router, scopedPrefix, staffId, storePrefix],
   );
 
   useEffect(() => {
@@ -259,7 +291,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
       setUncertain(true);
       if (canCheck(next.command)) {
         setMessage(t(locale, "checkingChange"));
-        void submit(undefined, true);
+        void submit(undefined, true, Boolean(batchId && batchId !== "new"));
       } else {
         setMessage(t(locale, "previousUnconfirmed"));
       }
