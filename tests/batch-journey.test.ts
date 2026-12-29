@@ -28,7 +28,13 @@ test("an outstanding correction takes priority even when every active order is r
   const blocked = render({ ...ready, contentsChanged: true });
   expect(blocked).toContain("East Village must confirm");
   expect(blocked).not.toContain("Ready to send back");
-  expect(render({ section: "received", contentsChanged: true, total: 0, ready: 0, phaseCounts: {} })).toContain("0 of 0 ready");
+});
+
+test("an empty received batch still requires confirmation after a departure correction", () => {
+  const empty = render({ section: "received", contentsChanged: true, total: 0, ready: 0, phaseCounts: {} });
+  expect(empty).toContain("0 of 0 ready");
+  expect(empty).toContain("East Village must confirm");
+  expect(empty).not.toContain("0 waiting");
 });
 
 test("return and acknowledgment use the origin in both directions", () => {

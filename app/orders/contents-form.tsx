@@ -5,6 +5,7 @@ import { stores, type StoreId } from "../../db/stores";
 import { formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
+import { eligibleSelection } from "./selection";
 import type { OrderConfirmation } from "./planner";
 import { removalReasonText } from "../../transfer/removal-note";
 import { staffLabel } from "../../staff/label";
@@ -62,7 +63,7 @@ export function ContentsForm({
   disabled: boolean;
   confirm: (confirmation: OrderConfirmation) => void;
 }) {
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selection, setSelected] = useState<string[]>([]);
   const remaining = trip.members.filter((m) => !m.removedAt);
   const removed = trip.members.filter(m => m.removedAt);
   const canCorrect =
@@ -70,6 +71,10 @@ export function ContentsForm({
     remaining.every(
       (m) => m.active && ["sent", "received", "processing", "ready_for_return"].includes(m.phase),
     );
+  const selected = admin && canCorrect
+    ? eligibleSelection(remaining.map(member => member.number), selection)
+    : [];
+  if (selected.length !== selection.length) setSelected(selected);
   const events = new Map<string, SentTrip["custody"]>();
   for (const row of trip.custody) {
     const key = JSON.stringify([row.operationId, row.action, row.toPhase, row.name, row.at, row.reason]);
