@@ -44,11 +44,20 @@ test("two staff see departures across phones, with independent section preferenc
     await page.clock.install();
     await page.goto("/board?store=east_village");
     await expect(page.getByRole("region", { name: en.boardArriving })).toBeVisible();
+    const stageOrder = () => page.locator(".board-group").evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label")));
+    const before = await stageOrder();
+    expect(before[0]).toBe(en.boardArriving);
+    const arrivalToggle = page.getByRole("region", { name: en.boardArriving }).locator("summary");
+    await arrivalToggle.focus();
     const { batchId: first, operationId } = await send(tickets[0]);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(
       page.getByRole("region", { name: en.boardArriving }).getByRole("link", { name: first }),
     ).toBeVisible();
+    await expect(arrivalToggle).toBeFocused();
+    expect(await stageOrder()).toEqual(before);
+    await expect(page.locator(".board-list .store-bar")).toHaveCSS("position", "relative");
+    await expect(page.locator(".chrome-sticky")).toHaveCSS("position", "relative");
     const { batchId: next } = await send(...tickets.slice(1));
     await page.clock.fastForward(45_000);
     await expect(page.getByRole("link", { name: next, exact: true })).toBeVisible();

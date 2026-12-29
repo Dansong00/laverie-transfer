@@ -2,6 +2,8 @@
 import { useActionState, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import type { StoreId, stores } from "../../db/stores";
+import { LaundryEmpty } from "../ui/laundry-empty";
+import { useBoardChanges } from "./store-actions";
 import { FilterIcon } from "../ui/filter-icon";
 import { StoreBar } from "../ui/store-bar";
 import { Toast } from "../ui/toast";
@@ -58,7 +60,7 @@ function subscribe(listener: () => void) {
 }
 
 type Props = {
-  groups: { id: Section; name: string; content: ReactNode }[];
+  groups: { id: Section; count: number; name: string; content: ReactNode }[];
   visible: Section[];
   staffId: string;
   store: StoreId;
@@ -74,7 +76,20 @@ export function SectionFilter({ groups, visible, staffId, store, names, locale, 
   const key = "laverie:board-sections:v2:" + staffId;
   const draft = useSyncExternalStore(subscribe, () => readDraft(key), () => null);
   const selected = draft === null ? visible : draft.split(",");
+  const { busy, uncertain, message } = useBoardChanges();
+  const active = groups.filter(group => group.id !== "recently_returned" && group.count > 0);
   const hiddenCount = groups.filter(group => !selected.includes(group.id)).length;
+  // Keep the same DOM order on refresh, even as stages fill and empty.
+  function stage({ id, name, count, content }: Props["groups"][number]) {
+    return (
+      <section key={id} className="board-group" aria-label={name} hidden={!selected.includes(id)}>
+        <details className={count ? "filled-stage" : "empty-stage"} open={count > 0}>
+          <summary><h2 className="group-label">{name} · {count}</h2></summary>
+          {content}
+        </details>
+      </section>
+    );
+  }
   const panel = useRef<HTMLDetailsElement>(null);
   function close() {
     if (panel.current) {
@@ -120,11 +135,17 @@ export function SectionFilter({ groups, visible, staffId, store, names, locale, 
       </details>
     </StoreBar>
     <div className="e2e-body">
+      {groups.filter(group => group.id === "arriving").map(stage)}
+      {hiddenCount < groups.length && !busy && !uncertain && !message && (
+        active.length === 0
+          ? <LaundryEmpty kind="board" locale={locale} store={names[store]} />
+          : active.every(group => !selected.includes(group.id)) && (
+            <p className="filtered-work">{t(locale, "boardFilteredWork")}</p>
+          )
+      )}
       <div className="cta-row"><Link className="btn" href={"/orders?store=" + store}>{t(locale, "boardCreateTransfer")}</Link></div>
       {hiddenCount === groups.length && <p>{t(locale, "boardHiddenSections")}</p>}
-      {groups.map(({ id, name, content }) => <section key={id} className="board-group" aria-label={name} hidden={!selected.includes(id)}>
-        <h2 className="group-label">{name}</h2>{content}
-      </section>)}
+      {groups.filter(group => group.id !== "arriving").map(stage)}
     </div>
     {result.status === "boardSectionsSaved" && <Toast key={result.count} message={t(locale, result.status)} />}
   </>;

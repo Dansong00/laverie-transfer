@@ -5,6 +5,7 @@ import { stores, type StoreId } from "../../db/stores";
 import { formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
+import { eligibleSelection } from "./selection";
 import type { OrderConfirmation } from "./planner";
 import { removalReasonText } from "../../transfer/removal-note";
 import { staffLabel } from "../../staff/label";
@@ -28,6 +29,25 @@ function HistoryTime({ locale, at }: { locale: Locale; at: Date | string }) {
   );
 }
 
+export function correctionReview(locale: Locale, trip: SentTrip, selected: string[], data: FormData): OrderConfirmation {
+  const remove = selected.map(orderNumber => ({
+    orderKey: { storeId: trip.origin, orderNumber },
+    reason: String(data.get("reason-" + orderNumber) ?? "").trim(),
+  }));
+  return {
+    title: t(locale, "ordersRecordCorrection"), prompt: t(locale, "ordersConfirmMissing"),
+    details: <div className="correction-review">
+      <strong>{trip.id} · {t(locale, selected.length === 1 ? "boardOneOrder" : "boardManyOrders", { count: selected.length })}</strong>
+      <ul>{remove.map(({ orderKey, reason }) => (
+        <li key={orderKey.orderNumber}>#{orderKey.orderNumber} — {reason}</li>
+      ))}</ul>
+    </div>,
+    change: {
+      kind: "correctSentMembership", origin: trip.origin, batchId: trip.id, expectedVersion: trip.version, remove,
+    },
+  };
+}
+
 export function ContentsForm({
   locale,
   trip,
@@ -43,7 +63,7 @@ export function ContentsForm({
   disabled: boolean;
   confirm: (confirmation: OrderConfirmation) => void;
 }) {
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selection, setSelected] = useState<string[]>([]);
   const remaining = trip.members.filter((m) => !m.removedAt);
   const removed = trip.members.filter(m => m.removedAt);
   const canCorrect =
@@ -51,20 +71,23 @@ export function ContentsForm({
     remaining.every(
       (m) => m.active && ["sent", "received", "processing", "ready_for_return"].includes(m.phase),
     );
+  const selected = admin && canCorrect
+    ? eligibleSelection(remaining.map(member => member.number), selection)
+    : [];
+  if (selected.length !== selection.length) setSelected(selected);
+  const events = new Map<string, SentTrip["custody"]>();
+  for (const row of trip.custody) {
+    const key = JSON.stringify([row.operationId, row.action, row.toPhase, row.name, row.at, row.reason]);
+    const group = events.get(key);
+    if (group) group.push(row);
+    else events.set(key, [row]);
+  }
   const command = { origin: trip.origin, batchId: trip.id, expectedVersion: trip.version };
   function correct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    if (!selected.length) return;
-    confirm({
-      title: t(locale, "ordersRecordCorrection"), prompt: t(locale, "ordersConfirmMissing"),
-      change: {
-        ...command, kind: "correctSentMembership",
-        remove: selected.map(orderNumber => ({
-          orderKey: { storeId: trip.origin, orderNumber }, reason: String(data.get("reason-" + orderNumber) ?? ""),
-        })),
-      },
-    });
+    if (!admin || !canCorrect || disabled || !selected.length) return;
+    confirm(correctionReview(locale, trip, selected, data));
   }
   return (
     <section>
@@ -73,6 +96,7 @@ export function ContentsForm({
         <fieldset disabled={disabled}>
           <section className="card orders-card">
             <h2 className="group-label">{t(locale, "ordersRemaining")}</h2>
+            {admin && canCorrect && <p className="selection-note">{t(locale, "ordersCorrectionHelp")}</p>}
             {!remaining.length && <p className="empty-group">{t(locale, "ordersNoneRemaining")}</p>}
             <ul>
               {remaining.map((m) => (
@@ -82,6 +106,7 @@ export function ContentsForm({
                       <label className="remove-toggle">
                         <input
                           type="checkbox"
+                          aria-label={t(locale, "didNotTravel") + " #" + m.number}
                           checked={selected.includes(m.number)}
                           onChange={(e) =>
                             setSelected(
@@ -96,7 +121,7 @@ export function ContentsForm({
                   {selected.includes(m.number) && (
                     <label className="removal-note">
                       {t(locale, "ordersReasonFor", { number: m.number })}
-                      <input name={"reason-" + m.number} required />
+                      <input name={"reason-" + m.number} required pattern=".*\S.*" />
                     </label>
                   )}
                 </li>
@@ -154,22 +179,34 @@ export function ContentsForm({
       <section className="card history-card">
         <h2 className="group-label">{t(locale, "handoffHistory")}</h2>
         <ol className="timeline">
-          {trip.custody.map((h) => (
-            <li className="step is-done" key={h.id}>
-              <span className="dot" aria-hidden="true" />
-              <div className="contents-step">
-                <OrderNumber className="onum" value={h.number} /> ·{" "}
-                {h.action === "correctSentMembership"
-                  ? t(locale, "ordersDepartureCorrected")
-                  : h.action === "send"
-                    ? t(locale, "ordersMarkedSent")
-                    : h.reason
-                      ? t(locale, "ordersMovedBack", { phase: phaseLabel(locale, h.toPhase), reason: h.reason })
-                      : phaseLabel(locale, h.toPhase)}{" "}
-                <span className="step-who">{staffLabel(h.name)} · <HistoryTime locale={locale} at={h.at} /></span>
-              </div>
-            </li>
-          ))}
+          {Array.from(events.values(), (group, index) => {
+            const h = group[0];
+            const action = h.action === "correctSentMembership"
+              ? t(locale, "ordersDepartureCorrected")
+              : h.action === "send"
+                ? t(locale, "ordersMarkedSent")
+                : h.reason
+                  ? t(locale, "ordersMovedBack", { phase: phaseLabel(locale, h.toPhase), reason: h.reason })
+                  : phaseLabel(locale, h.toPhase);
+            return (
+              <li className="step is-done" key={h.id}>
+                <span className="dot" aria-hidden="true" />
+                <div className="contents-step">
+                  {action}{" "}
+                  <span className="step-who">{staffLabel(h.name)} · <HistoryTime locale={locale} at={h.at} /></span>
+                  <details className="event-orders">
+                    <summary>
+                      {t(locale, group.length === 1 ? "boardOneOrder" : "boardManyOrders", { count: group.length })}
+                      {" · "}{t(locale, "ordersEvent", { index: index + 1 })}
+                      <span className="sr-only"> · {action} · {staffLabel(h.name)}</span>
+                    </summary>
+                    {group.map(row => <OrderNumber key={row.id} className="onum" value={row.number} />)}
+                    <small>{t(locale, "operationIdLabel", { id: h.operationId })}</small>
+                  </details>
+                </div>
+              </li>
+            );
+          })}
         </ol>
       </section>
       {trip.emptyCorrections.length > 0 && (

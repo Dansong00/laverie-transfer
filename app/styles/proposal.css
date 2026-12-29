@@ -385,4 +385,3 @@ dialog.sheet.sheet-order { padding: 0 16px calc(24px + env(safe-area-inset-botto
 .orders-screen label.order-row.selectable .customer-name { grid-area: name; }
 .orders-screen label.order-row.selectable .due { grid-area: due; align-self: center; }
 .orders-screen .customer-name .name-primary { font-weight: 800; font-size: 18px; }
-.dock-sum { margin: 0; text-align: center; font-weight: 700; }

@@ -64,6 +64,7 @@ export async function contentsHistory(batchId: string) {
     db
       .select({
         id: handoffs.id,
+        operationId: handoffs.operationId,
         number: handoffs.orderNumber,
         action: handoffs.action,
         at: handoffs.at,

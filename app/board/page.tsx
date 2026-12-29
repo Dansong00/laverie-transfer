@@ -1,3 +1,4 @@
+import { BatchJourney } from "./batch-journey";
 import { HistoryTimeline, OrderHistory, latestEvent } from "../ui/history-timeline";
 import { OrderSheet } from "../ui/order-sheet";
 import { BackButton } from "../ui/back-button";
@@ -37,7 +38,7 @@ function sectionLabel(locale: Locale, section: Section) {
 export default async function BoardPage(props: PageProps<"/board">) {
   const locale = await requestLocale();
   return (
-    <Suspense fallback={<p>{t(locale, "boardLoading")}</p>}>
+    <Suspense fallback={<p role="status">{t(locale, "boardLoading")}</p>}>
       <Board {...props} locale={locale} />
     </Suspense>
   );
@@ -84,7 +85,7 @@ async function Sections({ store, staffId, locale }: { store: StoreId; staffId: s
     const content = items.length ? <ul className="bt-grid">
       {items.map(card => <BatchCard key={card.id} card={card} store={store} locale={locale} />)}
     </ul> : <p className="empty-group">{t(locale, "boardNoBatches")}</p>;
-    return { id, name: sectionLabel(locale, id), content };
+    return { id, count: items.length, name: sectionLabel(locale, id), content };
   });
   return <SectionFilter groups={groups} visible={visible} staffId={staffId}
     store={store} names={stores} locale={locale} updatedAt={updatedAt} />;
@@ -120,13 +121,8 @@ async function BatchDetail({ id, store, admin, locale }: {
     !detail.batch.cancelledAt &&
     (travel === "sent" || travel === "received") &&
     orders.every(({ membership }) => membership.active && membership.phase === travel);
-  const progress = section === "recently_returned"
-    ? t(locale, "boardReturnedCount", { count: detail.phaseCounts.returned ?? 0, total: detail.total })
-    : section === "returning" ? t(locale, "boardReturningCount", { total: detail.total })
-    : t(locale, "boardReadyCount", { count: detail.ready, total: detail.total });
   const canCheck = atDestination && !!section && section !== "returning" && section !== "recently_returned";
   const destinationName = stores[detail.destination as StoreId];
-  const showCount = section === "received" || section === "processing" || section === "ready_for_return" || section === "returning" || section === "recently_returned";
   const chipPhase = detail.displayPhase ?? section;
   const listed = orders.map(({ membership, order }) => ({
     number: order.orderNumber,
@@ -167,16 +163,11 @@ async function BatchDetail({ id, store, admin, locale }: {
         <span className="route">{stores[origin]} <span className="arrow">→</span> {destinationName}</span>
         <span>{t(locale, detail.total === 1 ? "boardOneOrder" : "boardManyOrders", { count: detail.total })}</span>
       </p>
+      <BatchJourney trip={detail} locale={locale} />
       {section && travel !== "sent" && <p className="lock-line">
         <span className="lock-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>{t(locale, "batchLocked")}</span>
         <span className="lock-why">{t(locale, "batchLockedShort")}</span>
       </p>}
-      {showCount && <div className="prog" role="img" aria-label={progress}>
-        <div className="prog-top"><span>{progress}</span></div>
-        {detail.total > 0 && <div className="prog-bar" aria-hidden="true">
-          {Array.from({ length: detail.total }, (_, index) => <i key={index} className={index < detail.ready ? "on" : undefined} />)}
-        </div>}
-      </div>}
       {detail.contentsChanged && <Banner>{t(locale, "contentsChanged")}</Banner>}
       <div className="card ords">
         <h2 className="group-label">{t(locale, "boardOrders")}</h2>
