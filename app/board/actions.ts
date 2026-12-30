@@ -3,8 +3,11 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { updateStaffPreferences } from "../../staff/preferences";
+import { requestProfile } from "../../staff/request-profile";
 import { sessionCookie } from "../../staff/session";
 import { BatchError } from "../../transfer/commands";
+import { getBatch } from "../../transfer/board";
+import { toBoardSnapshot } from "../../transfer/board-snapshot";
 
 type SectionStatus = "boardInvalidSections" | "boardSectionsSaveError" | "boardSectionsSaved";
 
@@ -17,4 +20,12 @@ export async function saveSections(_: SectionStatus | null, data: FormData): Pro
   }
   revalidatePath("/board");
   return "boardSectionsSaved";
+}
+
+export async function loadBoardBatch(batchId: string) {
+  const actor = await requestProfile();
+  if (!actor) redirect("/");
+  const detail = await getBatch(batchId);
+  if (!detail) return null;
+  return toBoardSnapshot(detail);
 }

@@ -1,8 +1,8 @@
-import type { getBatch } from "../../transfer/board";
 import { stores, type StoreId } from "../../db/stores";
 import { t, type Locale } from "../../i18n";
+import type { BoardSnapshot } from "../../transfer/board-snapshot";
 
-type Trip = Pick<NonNullable<Awaited<ReturnType<typeof getBatch>>>,
+type Trip = Pick<BoardSnapshot,
   "section" | "origin" | "destination" | "phaseCounts" | "ready" | "total" | "contentsChanged">;
 
 const stops = ["journeyOut", "journeyCare", "journeyBack", "journeyHome"] as const;

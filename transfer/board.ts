@@ -146,61 +146,65 @@ async function withActivity(cards: BoardCard[]) {
   }));
 }
 
+type BatchReader = Pick<ReturnType<typeof getDb>, "select">;
+
+export async function readBatchDetail(db: BatchReader, batchId: string) {
+  const [row] = await db
+    .select({ batch: batches, travel: travelPhase(batches.id) })
+    .from(batches)
+    .where(eq(batches.id, batchId));
+  if (!row) return null;
+  const { batch, travel } = row;
+  const orders = await db
+    .select({
+      membership: batchOrders,
+      order: {
+        orderNumber: centsOrders.orderNumber,
+        dueAt: centsOrders.dueAt,
+        customerFirstName: centsOrders.customerFirstName,
+        customerLastName: centsOrders.customerLastName,
+        customerLastInitial: centsOrders.customerLastInitial,
+        isPersonalDetergent: centsOrders.isPersonalDetergent,
+      },
+    })
+    .from(batchOrders)
+    .innerJoin(
+      centsOrders,
+      and(
+        eq(batchOrders.storeId, centsOrders.storeId),
+        eq(batchOrders.orderNumber, centsOrders.orderNumber),
+      ),
+    )
+    .where(and(eq(batchOrders.batchId, batchId), isNull(batchOrders.removedAt)))
+    .orderBy(asc(batchOrders.orderNumber));
+  const history = await db
+    .select({
+      handoff: handoffs,
+      staffName: staff.name,
+      reason: correctionReason,
+    })
+    .from(handoffs)
+    .innerJoin(operations, eq(operations.operationId, handoffs.operationId))
+    .innerJoin(staff, eq(staff.id, handoffs.staffId))
+    .where(eq(handoffs.batchId, batchId))
+    .orderBy(asc(handoffs.at), asc(handoffs.orderNumber), asc(handoffs.id));
+  const emptyCorrections = await listEmptyCorrections(db, batchId);
+  const phases: Counts = {};
+  for (const { membership } of orders) phases[membership.phase] = (phases[membership.phase] ?? 0) + 1;
+  const summary = summarize(batch, phases, travel === "received");
+  return {
+    batch,
+    orders,
+    history,
+    emptyCorrections,
+    travel,
+    ...summary,
+  };
+}
+
 export async function getBatch(batchId: string) {
   return getDb().transaction(
-    async (tx) => {
-      const [row] = await tx
-        .select({ batch: batches, travel: travelPhase(batches.id) })
-        .from(batches)
-        .where(eq(batches.id, batchId));
-      if (!row) return null;
-      const { batch, travel } = row;
-      const orders = await tx
-        .select({
-          membership: batchOrders,
-          order: {
-            orderNumber: centsOrders.orderNumber,
-            dueAt: centsOrders.dueAt,
-            customerFirstName: centsOrders.customerFirstName,
-            customerLastName: centsOrders.customerLastName,
-            customerLastInitial: centsOrders.customerLastInitial,
-            isPersonalDetergent: centsOrders.isPersonalDetergent,
-          },
-        })
-        .from(batchOrders)
-        .innerJoin(
-          centsOrders,
-          and(
-            eq(batchOrders.storeId, centsOrders.storeId),
-            eq(batchOrders.orderNumber, centsOrders.orderNumber),
-          ),
-        )
-        .where(and(eq(batchOrders.batchId, batchId), isNull(batchOrders.removedAt)))
-        .orderBy(asc(batchOrders.orderNumber));
-      const history = await tx
-        .select({
-          handoff: handoffs,
-          staffName: staff.name,
-          reason: correctionReason,
-        })
-        .from(handoffs)
-        .innerJoin(operations, eq(operations.operationId, handoffs.operationId))
-        .innerJoin(staff, eq(staff.id, handoffs.staffId))
-        .where(eq(handoffs.batchId, batchId))
-        .orderBy(asc(handoffs.at), asc(handoffs.orderNumber), asc(handoffs.id));
-      const emptyCorrections = await listEmptyCorrections(tx, batchId);
-      const phases: Counts = {};
-      for (const { membership } of orders) phases[membership.phase] = (phases[membership.phase] ?? 0) + 1;
-      const summary = summarize(batch, phases, travel === "received");
-      return {
-        batch,
-        orders,
-        history,
-        emptyCorrections,
-        travel,
-        ...summary,
-      };
-    },
+    async (tx) => readBatchDetail(tx, batchId),
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
 }

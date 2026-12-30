@@ -10,6 +10,8 @@ import { BatchError, parseBatchCommand, type BatchChange } from "./commands";
 import { reversePhase, type CorrectionRecord } from "./corrections";
 import { advanceAtStore, isStoreAction } from "./processing";
 import { changeContents, type Confirmation } from "./contents";
+import { readBatchDetail } from "./board";
+import { toBoardSnapshot, type BoardSnapshot } from "./board-snapshot";
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 type PlannedMemberSnapshot = {
@@ -30,6 +32,7 @@ type Result = {
   confirmation?: Confirmation;
   correction?: CorrectionRecord;
   members?: PlannedMemberSnapshot[];
+  snapshot?: BoardSnapshot;
 };
 type Outcome =
   | { ok: true; result: Result }
@@ -40,6 +43,7 @@ type Outcome =
       message: string;
       values?: BatchError["values"];
       members?: PlannedMemberSnapshot[];
+      snapshot?: BoardSnapshot;
     };
 type LegacyFailure = { ok: false; status: number; error: string };
 
@@ -341,7 +345,22 @@ export async function saveBatch(token: string | undefined, input: unknown, check
         outcome.error === "BATCH_VERSION_CONFLICT" &&
         change.kind !== "createBatch"
       ) {
-        return { ...outcome, members: await plannedSnapshot(change.batchId) };
+        const detail = await readBatchDetail(tx, change.batchId);
+        return {
+          ...outcome,
+          members: await plannedSnapshot(change.batchId),
+          ...(detail && { snapshot: toBoardSnapshot(detail) }),
+        };
+      }
+      if (outcome?.ok && outcome.result.board) {
+        const detail = await readBatchDetail(tx, outcome.result.batchId);
+        return {
+          ...outcome,
+          result: {
+            ...outcome.result,
+            ...(detail && { snapshot: toBoardSnapshot(detail) }),
+          },
+        };
       }
       if (!outcome?.ok || kind !== "updateBatch" || outcome.result.cancelled) return outcome;
       const [live] = await tx

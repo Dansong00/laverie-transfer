@@ -259,6 +259,8 @@ export const en = {
   loading: "Loading…",
   mobileNumber: "Mobile number",
   saved: "Saved.",
+  boardSomeoneElseChanged: "Someone else changed this batch.",
+  boardReviewConflict: "Review",
   staffRetryChange: "Not confirmed yet. Retry the same change to check.",
   staffAdd: "Add staff",
   staffAddMember: "Add staff member",

@@ -1,0 +1,347 @@
+import { randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { createSafeTestPool } from "../tests/helpers/safe-test-database";
+import { t } from "../i18n";
+import { en } from "../i18n/en";
+import { cleanTransfers, signIn } from "./transfer-fixtures";
+
+const artifacts = "/opt/cursor/artifacts";
+
+async function seedReceivedBatch(context: Parameters<typeof signIn>[0], pool: ReturnType<typeof createSafeTestPool>, tickets: string[]) {
+  await pool.query(
+    "insert into cents_orders(store_id,order_number,status,source,created_at,updated_at) select 'soho',n,'SUBMITTED','webhook',now(),now() from unnest($1::text[]) n",
+    [tickets],
+  );
+  const created = await context.request.post("/api/batches", {
+    data: { kind: "createBatch", operationId: randomUUID(), origin: "soho", add: tickets },
+  });
+  expect(created.ok()).toBeTruthy();
+  const batchId = (await created.json()).result.batchId as string;
+  expect((await context.request.post("/api/batches", {
+    data: { kind: "runAction", action: "send", origin: "soho", batchId, expectedVersion: 1, operationId: randomUUID() },
+  })).ok()).toBeTruthy();
+  expect((await context.request.post("/api/batches", {
+    data: { kind: "runAction", action: "receive", origin: "soho", store: "east_village", batchId, expectedVersion: 2, operationId: randomUUID() },
+  })).ok()).toBeTruthy();
+  return batchId;
+}
+
+async function openBatch(page: Page, batchId: string) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/board?store=east_village&batch=" + batchId);
+  await expect(page.locator("h1.flow-title")).toHaveText(batchId);
+}
+
+async function expectStableBoard(page: Page, scrollY: number) {
+  await expect(page.getByText(en.boardLoading)).toHaveCount(0);
+  await expect(page.locator("h1.flow-title")).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+}
+
+async function markReady(page: Page, ticket: string, waitForIdle = true) {
+  await page.locator("button.order-row").filter({ hasText: ticket }).click();
+  await page.getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: en.boardMarkReady, exact: true });
+  await sheet.getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  if (waitForIdle) await expect(page.locator(`[data-order="${ticket}"]`)).toHaveAttribute("data-save", "idle");
+}
+
+async function startProcessing(page: Page, ticket: string) {
+  await page.locator("button.order-row").filter({ hasText: ticket }).click();
+  await page.getByRole("button", { name: en.boardStartProcessing, exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: en.boardStartProcessing, exact: true });
+  await sheet.getByRole("button", { name: en.boardStartProcessing, exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(`[data-order="${ticket}"]`)).toHaveAttribute("data-save", "idle");
+}
+
+async function moveBackToProcessing(page: Page, ticket: string) {
+  await page.locator("button.order-row").filter({ hasText: ticket }).click();
+  await page.getByRole("button", { name: en.moreOrderActions }).click();
+  await page.getByRole("menuitem", { name: en.boardBackToProcessing }).click();
+  await page.getByRole("button", { name: en.reasonMislabeled }).click();
+  await page.getByRole("button", { name: en.moveBack }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(`[data-order="${ticket}"]`)).toHaveAttribute("data-save", "idle");
+}
+
+async function confirmScrollY(page: Page) {
+  return page.evaluate(() => window.scrollY);
+}
+
+test("batch detail order saves stay in place at 390px", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["IP-" + randomUUID(), "IP-" + randomUUID(), "IP-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550201");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await page.evaluate(() => {
+      document.body.style.minHeight = "1800px";
+      window.scrollTo(0, 180);
+    });
+
+    await page.locator("button.order-row").filter({ hasText: tickets[0] }).click();
+    await page.getByRole("button", { name: en.boardStartProcessing, exact: true }).click();
+    let scrollY = await confirmScrollY(page);
+    await page.getByRole("dialog", { name: en.boardStartProcessing, exact: true }).getByRole("button", { name: en.boardStartProcessing, exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "processing");
+    await expectStableBoard(page, scrollY);
+
+    await page.locator("button.order-row").filter({ hasText: tickets[0] }).click();
+    await page.getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    scrollY = await confirmScrollY(page);
+    await page.getByRole("dialog", { name: en.boardMarkReady, exact: true }).getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    await expect(page.getByText(t("en", "boardReadyCount", { count: 1, total: 3 }))).toBeVisible();
+    await expectStableBoard(page, scrollY);
+
+    await startProcessing(page, tickets[1]);
+    await expect(page.getByRole("button", { name: t("en", "boardMarkRemainingReady", { count: 1 }), exact: true })).toBeVisible();
+    await page.locator("button.order-row").filter({ hasText: tickets[0] }).click();
+    await page.getByRole("button", { name: en.moreOrderActions }).click();
+    await page.getByRole("menuitem", { name: en.boardBackToProcessing }).click();
+    await page.getByRole("button", { name: en.reasonMislabeled }).click();
+    scrollY = await confirmScrollY(page);
+    await page.getByRole("button", { name: en.moveBack }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toContainText(en.phaseProcessing);
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "processing");
+    await expect(page.getByText(t("en", "boardReadyCount", { count: 0, total: 3 }))).toBeVisible();
+    await expect(page.getByRole("button", { name: t("en", "boardMarkRemainingReady", { count: 2 }), exact: true })).toBeVisible();
+    await expectStableBoard(page, scrollY);
+    const persisted = await pool.query(
+      "select phase from batch_orders where batch_id=$1 and order_number=$2",
+      [batchId, tickets[0]],
+    );
+    expect(persisted.rows).toEqual([{ phase: "processing" }]);
+
+    await page.locator("button.order-row").filter({ hasText: tickets[1] }).click();
+    await page.getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    scrollY = await confirmScrollY(page);
+    await page.getByRole("dialog", { name: en.boardMarkReady, exact: true }).getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    await expectStableBoard(page, scrollY);
+    await expect(page.getByText(en.saved, { exact: true })).toBeVisible();
+  } finally {
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("move back from ready for return persists and shows Processing", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["MB-" + randomUUID(), "MB-" + randomUUID(), "MB-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550202");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await markReady(page, tickets[0]);
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toContainText(en.phaseReady);
+    await moveBackToProcessing(page, tickets[0]);
+    await expect(page.locator(`[data-order="${tickets[0]}"] .badge`)).toHaveText(en.phaseProcessing);
+    const persisted = await pool.query(
+      "select phase from batch_orders where batch_id=$1 and order_number=$2",
+      [batchId, tickets[0]],
+    );
+    expect(persisted.rows).toEqual([{ phase: "processing" }]);
+  } finally {
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("a second tab conflict rolls back, shows the banner, and waits for Review", async ({ browser, page, context }) => {
+  const pool = createSafeTestPool();
+  const other = await browser.newContext({ baseURL: "http://127.0.0.1:3000" });
+  const ids: string[] = [];
+  const tickets = ["CF2-" + randomUUID(), "CF2-" + randomUUID(), "CF2-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550203");
+    await signIn(other, pool, ids, "+12125550204");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    const otherPage = await other.newPage();
+    await openBatch(otherPage, batchId);
+    await startProcessing(page, tickets[0]);
+    await startProcessing(page, tickets[1]);
+    await otherPage.reload();
+    await expect(otherPage.locator("h1.flow-title")).toHaveText(batchId);
+    await markReady(page, tickets[0]);
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    await otherPage.locator("button.order-row").filter({ hasText: tickets[1] }).click();
+    await otherPage.getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    await otherPage.getByRole("dialog").getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    await expect(otherPage.getByText(en.boardSomeoneElseChanged)).toBeVisible();
+    await expect(otherPage.getByRole("button", { name: en.boardReviewConflict, exact: true })).toBeVisible();
+    await expect(otherPage.getByText("This batch changed, refresh.")).toHaveCount(0);
+    await expect(otherPage.getByRole("button", { name: en.refreshBatch, exact: true })).toHaveCount(0);
+    await expect(otherPage.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "processing");
+    await expect(otherPage.locator(".dock-pin .btn")).toBeDisabled();
+    await mkdir(artifacts, { recursive: true });
+    await otherPage.evaluate(() => window.scrollTo(0, 0));
+    await otherPage.screenshot({ path: artifacts + "/conflict-banner-390.png" });
+    await otherPage.getByRole("button", { name: en.boardReviewConflict, exact: true }).click();
+    await expect(otherPage.getByText(en.boardSomeoneElseChanged)).toHaveCount(0);
+    await expect(otherPage.getByText("This batch changed, refresh.")).toHaveCount(0);
+    await expect(otherPage.getByRole("button", { name: en.refreshBatch, exact: true })).toHaveCount(0);
+    await expect(otherPage.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    await expect(otherPage.locator(".dock-pin .btn")).toBeEnabled();
+  } finally {
+    await other.close();
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("an older delayed response does not overwrite a newer save", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["OO-" + randomUUID(), "OO-" + randomUUID(), "OO-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550215");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await startProcessing(page, tickets[1]);
+    let releaseFirst: (() => void) | undefined;
+    const firstHeld = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let seen = 0;
+    await page.route("**/api/batches", async (route) => {
+      const response = await route.fetch();
+      seen += 1;
+      if (seen === 1) await firstHeld;
+      await route.fulfill({ response });
+    });
+    const first = markReady(page, tickets[0], false);
+    await expect.poll(() => seen).toBe(1);
+    await expect.poll(async () => {
+      const row = await pool.query("select phase from batch_orders where batch_id=$1 and order_number=$2", [batchId, tickets[0]]);
+      return row.rows[0]?.phase;
+    }).toBe("ready_for_return");
+    await markReady(page, tickets[1]);
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    releaseFirst?.();
+    await first;
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    await expect(page.getByText(t("en", "boardReadyCount", { count: 2, total: 3 }))).toBeVisible();
+  } finally {
+    await page.unroute("**/api/batches");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("failed saves revert the row and Retry reuses the same operation", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["FL-" + randomUUID(), "FL-" + randomUUID(), "FL-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550206");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await mkdir(artifacts, { recursive: true });
+
+    const operationIds: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "POST" || new URL(request.url()).pathname !== "/api/batches") return;
+      try {
+        const body = request.postDataJSON() as { action?: string; operationId?: string };
+        if (body.action === "markReady" && body.operationId) operationIds.push(body.operationId);
+      } catch { /* Ignore unreadable posts. */ }
+    });
+
+    await page.route("**/api/batches", (route) => route.abort(), { times: 1 });
+    await page.locator("button.order-row").filter({ hasText: tickets[0] }).click();
+    await page.getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "processing");
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+    await page.screenshot({ path: artifacts + "/row-failed-retry-390.png" });
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    expect(operationIds.length).toBeGreaterThanOrEqual(2);
+    expect(operationIds[1]).toBe(operationIds[0]);
+
+    await startProcessing(page, tickets[1]);
+    await page.route("**/api/batches", (route) => route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "BATCH_ORDERS_CANNOT_MARK_READY", message: "Orders cannot move from processing: " + tickets[1] }),
+    }), { times: 1 });
+    await markReady(page, tickets[1], false);
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "processing");
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+  } finally {
+    await page.unroute("**/api/batches");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("handoff and order history stay open through a save", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["HS-" + randomUUID(), "HS-" + randomUUID(), "HS-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550207");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await page.locator("details.acc:not(.acc-order) > summary").click();
+    await expect(page.locator("details.acc:not(.acc-order)")).toHaveJSProperty("open", true);
+    await page.locator("button.order-row").filter({ hasText: tickets[0] }).click();
+    await page.locator("details.acc-order > summary").click();
+    await expect(page.locator("details.acc-order")).toHaveJSProperty("open", true);
+    await page.getByRole("button", { name: en.boardStartProcessing, exact: true }).click();
+    await page.getByRole("dialog", { name: en.boardStartProcessing, exact: true }).getByRole("button", { name: en.boardStartProcessing, exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("details.acc:not(.acc-order)")).toHaveJSProperty("open", true);
+    await page.locator("button.order-row").filter({ hasText: tickets[0] }).click();
+    await expect(page.locator("details.acc-order")).toHaveJSProperty("open", true);
+  } finally {
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("saving and confirmed row screenshots at 390px", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["SH-" + randomUUID(), "SH-" + randomUUID(), "SH-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550208");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await mkdir(artifacts, { recursive: true });
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/batches", async (route) => {
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    });
+    await page.locator("button.order-row").filter({ hasText: tickets[0] }).click();
+    await page.getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    await expect(page.getByText(en.savingChanges)).toBeVisible();
+    await page.screenshot({ path: artifacts + "/row-saving-390.png" });
+    release?.();
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveClass(/is-tinted/);
+    await page.screenshot({ path: artifacts + "/row-confirmed-fade-390.png" });
+  } finally {
+    await page.unroute("**/api/batches");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});

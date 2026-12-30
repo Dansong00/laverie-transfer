@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { startTransition, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { customerAccessibleLabel, type CustomerDisplay } from "../../cents/customer-display";
 import { t, type Locale } from "../../i18n";
 import { phaseLabel } from "../../i18n/transfer";
@@ -20,6 +21,8 @@ type Props = {
   showReturnHint: boolean; ready: number; total: number;
   latest?: { who: string; verb: string; store: string }; latestTime?: string;
   advance?: StoreAction; back?: Omit<Extract<PhaseCorrection, { kind: "stepBackOrder" }>, "reason">; children: ReactNode;
+  saveStatus?: "idle" | "saving" | "failed"; tinted?: boolean;
+  historyOpen?: boolean; onHistoryToggle?: (open: boolean) => void; onRetry?: () => void;
 };
 
 function Dots() {
@@ -55,25 +58,25 @@ function useSwipeClose(onClose: () => void, enabled: boolean) {
   return { onPointerDown, onPointerUp, onPointerCancel };
 }
 
-export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, due, overdue, showReturnHint, ready, total, latest, latestTime, advance, back, children }: Props) {
+export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, due, overdue, showReturnHint, ready, total, latest, latestTime, advance, back, children, saveStatus = "idle", tinted = false, onRetry }: Props) {
   const [view, setView] = useState<"closed" | "order" | "advance" | "back">("closed");
   const [lockedAdvance, setLockedAdvance] = useState<StoreAction | null>(null);
   const [lockedBack, setLockedBack] = useState<Omit<Extract<PhaseCorrection, { kind: "stepBackOrder" }>, "reason"> | null>(null);
   const [menu, setMenu] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  const router = useRouter();
   useEffect(() => {
     if (view !== "closed") wasOpen.current = true;
     else if (wasOpen.current) {
       wasOpen.current = false;
       const button = opener.current;
-      window.setTimeout(() => button?.focus(), 0);
+      window.setTimeout(() => button?.focus({ preventScroll: true }), 0);
     }
   }, [view]);
-  const { submit, busy, uncertain, message, setMessage } = useBoardChanges();
-  const disabled = busy || uncertain;
+  const { runCommand, recoverPending, busy, uncertain, message, setMessage, dockLocked } = useBoardChanges();
+  const disabled = uncertain || dockLocked || saveStatus === "saving";
   const close = () => {
-    if (busy) return;
     setMenu(false);
     setLockedAdvance(null);
     setLockedBack(null);
@@ -95,8 +98,8 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
   const backLabel = t(locale, phase === "processing" ? "boardBackToReceived" : "boardBackToProcessing");
   const badge = phase === "ready_for_return" ? "ready" : phase.replaceAll("_", "-");
   const step = travelPhaseIndex(phase) + 1;
-  const swipe = useSwipeClose(close, !busy);
-  return <>
+  const swipe = useSwipeClose(close, true);
+  return <div className={`ord-wrap${tinted ? " is-tinted" : ""}`} data-order={number} data-phase={phase} data-save={saveStatus}>
     <button ref={opener} className="ord order-row" aria-label={title} onClick={() => setView("order")}>
       <span className="ord-main">
         <OrderNumber className="ord-num" value={number} />
@@ -108,15 +111,18 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
       <span className="ord-sub">
         {due ? <span className={`r4-due${overdue ? " is-over" : ""}`}>{due}</span> : <span className={`badge badge-${badge}`}>{phaseLabel(locale, phase)}</span>}
         {detergent && <span className="badge badge-hold">{t(locale, "personalDetergent")}</span>}
+        {saveStatus === "saving" && <span className="row-saving">{t(locale, "savingChanges")}</span>}
+        {saveStatus === "failed" && <span className="row-failed">{t(locale, "notSaved")}</span>}
       </span>
       <span className="chev" aria-hidden="true"><RowChevron /></span>
     </button>
+    {saveStatus === "failed" && onRetry && <button type="button" className="row-retry" onClick={onRetry}>{t(locale, "retrySave")}</button>}
     {view === "order" && <Sheet open hideTitle hideCancel className="sheet-order" title={title} onClose={close} closeLabel={t(locale, "close")}>
       <header className="sheet-head" {...swipe}>
         <div className="sheet-grab" aria-hidden="true" />
         <div className="sheet-bar">
           <p className="sheet-context">{t(locale, "orderInBatch", { batch })}</p>
-          <button type="button" className="sheet-x" aria-label={t(locale, "close")} disabled={busy} onClick={close}><CloseIcon /></button>
+          <button type="button" className="sheet-x" aria-label={t(locale, "close")} onClick={close}><CloseIcon /></button>
         </div>
       </header>
       <article className="ocard">
@@ -151,11 +157,11 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
     </Sheet>}
     {view === "advance" && advanceDialog && <ConfirmSheet open title={t(locale, advanceDialog.action === "startProcessing" ? "boardStartProcessing" : "boardMarkReady")} disabled={disabled}
       prompt={t(locale, "boardConfirmAction", { action: t(locale, advanceDialog.action === "startProcessing" ? "boardStartProcessing" : "boardMarkReady"), id: advanceDialog.batchId })} cancelLabel={t(locale, "cancel")}
-      onClose={() => { setLockedAdvance(null); setView("order"); }} onConfirm={() => { if (!disabled) { const command = advanceDialog; close(); void submit(command); } }} />}
+      onClose={() => { setLockedAdvance(null); setView("order"); }} onConfirm={() => { if (!disabled) { const command = advanceDialog; close(); void runCommand(command); } }} />}
     {view === "back" && backDialog && <StepBackSheet chips title={t(locale, "moveBackTitle", { phase: phaseLabel(locale, backPhase) })} locale={locale} disabled={disabled}
       description={t(locale, "moveBackNeedReason", { from: phaseLabel(locale, phase), to: phaseLabel(locale, backPhase) })}
       alert={message} uncertain={uncertain} recoverBusy={busy}
-      onRecover={() => { if (uncertain) void submit(); else window.location.reload(); }}
-      onClose={() => { setMessage(""); setLockedBack(null); setView("order"); }} onSave={reason => { void submit({ ...backDialog, reason }); }} />}
-  </>;
+      onRecover={() => { if (uncertain) void recoverPending(); else startTransition(() => router.refresh()); }}
+      onClose={() => { setMessage(""); setLockedBack(null); setView("order"); }} onSave={reason => { const command = { ...backDialog, reason }; close(); void runCommand(command); }} />}
+  </div>;
 }

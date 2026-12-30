@@ -326,6 +326,51 @@ const laverie = {
         };
       },
     },
+    "no-hard-navigation": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          noHardNavigation:
+            "Apply the result in place, or use router.refresh() inside startTransition.",
+        },
+      },
+      create(context) {
+        const filename = context.filename.replaceAll("\\", "/");
+        if (!filename.includes("/app/")) return {};
+        const signOutRedirect = filename.endsWith("/app/ui/sign-out-button.tsx");
+        if (signOutRedirect) return {};
+        function propertyName(node) {
+          if (!node || node.type !== "MemberExpression") return null;
+          if (!node.computed && node.property.type === "Identifier") return node.property.name;
+          if (node.computed && node.property.type === "Literal" && typeof node.property.value === "string") {
+            return node.property.value;
+          }
+          return null;
+        }
+        function isLocationObject(node) {
+          if (!node) return false;
+          if (node.type === "Identifier" && node.name === "location") return true;
+          if (node.type !== "MemberExpression" || propertyName(node) !== "location") return false;
+          return (
+            node.object.type === "Identifier" &&
+            (node.object.name === "window" ||
+              node.object.name === "globalThis" ||
+              node.object.name === "document")
+          );
+        }
+        return {
+          CallExpression(node) {
+            const callee = node.callee;
+            if (callee.type !== "MemberExpression") return;
+            const method = propertyName(callee);
+            if (method !== "replace" && method !== "reload") return;
+            if (!isLocationObject(callee.object)) return;
+            context.report({ node, messageId: "noHardNavigation" });
+          },
+        };
+      },
+    },
     "require-same-origin-json": {
       meta: {
         type: "problem",
@@ -370,6 +415,7 @@ const eslintConfig = defineConfig([
       "laverie/use-display-phase": "error",
       "laverie/no-external-io-in-transaction": "error",
       "laverie/require-same-origin-json": "error",
+      "laverie/no-hard-navigation": "error",
       "laverie/safe-test-database": "error",
     },
   },

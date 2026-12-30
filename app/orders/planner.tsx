@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useState, type FormEvent, type ReactNode } from "react";
+import { startTransition, useCallback, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import type { StoreId } from "../../db/stores";
 import { t, type Locale } from "../../i18n";
 import type { BatchChange } from "../../transfer/commands";
@@ -32,6 +33,7 @@ function checkedOrders(form: HTMLFormElement) {
 }
 
 export function Planner({ eligibleNumbers, locale, staffId, origin, storeName, children, trip, admin }: Props) {
+  const router = useRouter();
   const { busy, message, uncertain, submit } = useBatchChange(staffId, origin, locale, trip?.id ?? "new");
   const [selection, setSelection] = useState<string[]>([]);
   const [removed, setRemoved] = useState(false);
@@ -108,7 +110,7 @@ export function Planner({ eligibleNumbers, locale, staffId, origin, storeName, c
       )}
       {message && <p className="banner banner-warn" role="status">{message}</p>}
       {uncertain && <button className="btn btn-outline" disabled={busy} onClick={() => void submit()}>{t(locale, "checkPending")}</button>}
-      {message && !uncertain && <button className="btn btn-outline" onClick={() => window.location.reload()}>{t(locale, "ordersRefresh")}</button>}
+      {message && !uncertain && <button className="btn btn-outline" onClick={() => { startTransition(() => { router.refresh(); }); }}>{t(locale, "ordersRefresh")}</button>}
     </>
   );
 }
