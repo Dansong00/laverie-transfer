@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { cancelBody, dockHint, knownBags, sendConfirm } from "../../i18n/batch-copy";
 import { t, type Locale } from "../../i18n";
@@ -15,6 +15,13 @@ import { BackButton } from "../ui/back-button";
 import { OrderNumber } from "../ui/order-number";
 import { Sheet } from "../ui/sheet";
 import { useBatchChange } from "../use-batch-change";
+import {
+  batchEditorReducer,
+  editorConfirmingCancel,
+  editorConfirmingSend,
+  editorSaveStatus,
+  initialBatchEditorState,
+} from "./batch-editor-state";
 
 export type PlanOrder = PlanMember;
 
@@ -117,12 +124,13 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   const [members, setMembers] = useState(initialMembers);
   const [review, setReview] = useState("");
   const [picker, setPicker] = useState(false);
-  const [canceling, setCanceling] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [machine, dispatch] = useReducer(batchEditorReducer, undefined, initialBatchEditorState);
+  const canceling = editorConfirmingCancel(machine);
+  const confirming = editorConfirmingSend(machine);
+  const save = editorSaveStatus(machine);
   const [opened, setOpened] = useState<PlanOrder | null>(null);
   const [recent, setRecent] = useState<string | null>(null);
   const confirmButton = useRef<HTMLButtonElement>(null);
-  const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [undo, setUndo] = useState<{ id: string; until: number } | null>(null);
   const version = useRef(plan.version);
@@ -261,7 +269,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     pendingView.current = next;
     failed.current = change;
     failedAction.current = null;
-    setSave("saving");
+    dispatch({ type: "saveStarted", rowIds: [...change.add, ...change.remove.map((item) => item.orderNumber)] });
     const outcome = await submit({
       kind: "updateBatch",
       origin,
@@ -274,7 +282,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       setMembers(committed.current);
       if (outcome.pending) return false;
       if (typeof outcome.version === "number") conflictVersion.current = outcome.version;
-      setSave("error");
+      dispatch({ type: "saveFailed" });
       return false;
     }
     version.current = outcome.version;
@@ -285,7 +293,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     failed.current = null;
     failedAction.current = null;
     pendingView.current = null;
-    setSave("saved");
+    dispatch({ type: "saveSucceeded", rowIds: resolved.map((order) => order.orderNumber) });
     return resolved;
   }
 
@@ -354,17 +362,17 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
         setUndo({ id, until: Date.now() + undoMs });
       }
     }
-    setSave("saved");
+    dispatch({ type: "saveSucceeded", rowIds: next.map((order) => order.orderNumber) });
   }
 
   async function retry() {
     if (shown === "saving") return;
     if (uncertain) {
       const stored = thisBatchUpdate();
-      setSave("saving");
+      dispatch({ type: "saveStarted", rowIds: [] });
       const outcome = await submit(undefined, false, Boolean(stored));
       if (!outcome.ok) {
-        if (!outcome.pending) setSave("error");
+        if (!outcome.pending) dispatch({ type: "saveFailed" });
         return;
       }
       version.current = outcome.version;
@@ -375,12 +383,12 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       else {
         committed.current = list;
         setMembers(list);
-        setSave("saved");
+        dispatch({ type: "saveSucceeded", rowIds: list.map((order) => order.orderNumber) });
       }
       return;
     }
     if (failedAction.current) {
-      setSave("saving");
+      dispatch({ type: "saveStarted", rowIds: [] });
       const outcome = await retryFailedEditorAction({
         uncertain: false,
         failed: failedAction.current,
@@ -398,7 +406,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
           return;
         }
         failedAction.current = remembered.failed;
-        setSave("error");
+        dispatch({ type: "saveFailed" });
       }
       return;
     }
@@ -423,7 +431,8 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     const text = t(locale, "batchChangedReview");
     setReview(text);
     try { sessionStorage.setItem(reviewKey, text); } catch { /* Review copy is optional when tab storage is unavailable. */ }
-    setSave("saved");
+    dispatch({ type: "conflict", version: nextVersion });
+    dispatch({ type: "conflictSettled" });
     router.refresh();
   }
 
@@ -431,7 +440,11 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     kind: "send" | "cancel",
     outcome: Awaited<ReturnType<typeof submit>>,
   ) {
-    if (outcome.ok || outcome.pending) return;
+    if (outcome.ok) return;
+    if (outcome.pending) {
+      dispatch({ type: "saveFailed" });
+      return;
+    }
     const remembered = rememberFailedEditorAction({
       kind,
       origin,
@@ -444,19 +457,18 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       return;
     }
     failedAction.current = remembered.failed;
-    setSave("error");
+    dispatch({ type: "saveFailed" });
   }
 
   async function send() {
     if (!members.length || shown === "saving") return;
-    setConfirming(false);
+    dispatch({ type: "sendStarted" });
     commitToast();
     failed.current = null;
     pendingView.current = null;
     failedAction.current = null;
     conflictVersion.current = null;
     clearReview();
-    setSave("saving");
     const outcome = await submit({
       kind: "runAction",
       action: "send",
@@ -469,14 +481,13 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
 
   async function confirmCancel() {
     if (shown === "saving") return;
-    setCanceling(false);
+    dispatch({ type: "cancelStarted" });
     commitToast();
     failed.current = null;
     pendingView.current = null;
     failedAction.current = null;
     conflictVersion.current = null;
     clearReview();
-    setSave("saving");
     const outcome = await submit({
       kind: "deleteBatch",
       origin,
@@ -530,7 +541,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       {pickedNote && <><span className="rb-picked">{t(locale, openPicks.length === 1 ? "pickedOne" : "pickedMany", { count: openPicks.length })}</span>{" · "}</>}
       {eligibleNote}
     </p>
-    <button type="button" className="r4-cancel" disabled={saving} onClick={() => setCanceling(true)}>
+    <button type="button" className="r4-cancel" disabled={saving} onClick={() => dispatch({ type: "askCancel" })}>
       <TrashIcon />{t(locale, "ordersCancelBatch")}
     </button>
     {review && <p className="banner banner-warn" role="status">{review}</p>}
@@ -538,7 +549,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     {uncertain && <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void retry()}>{t(locale, "checkPending")}</button>}
     <div className="dock-pin">
       {undo && <UndoToast locale={locale} id={undo.id} disabled={saving} onUndo={() => void undoRemove()} />}
-      <button type="button" className="btn" disabled={!count || saving} onClick={() => { commitToast(); setConfirming(true); }}>{t(locale, "ordersMarkSent")}</button>
+      <button type="button" className="btn" disabled={!count || saving} onClick={() => { commitToast(); dispatch({ type: "askSend" }); }}>{t(locale, "ordersMarkSent")}</button>
       <p className="btn-hint">{dockHint(locale, count, bags, destinationName)}</p>
     </div>
     {picker && <Sheet open hideTitle hideCancel className="sheet-add" title={t(locale, "addOrders")} closeLabel={t(locale, "close")} onClose={closePicker}>
@@ -567,7 +578,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
         </button>
       </div>
     </Sheet>}
-    {canceling && <Sheet open hideCancel className="sheet-cancel" title={t(locale, "cancelBatchAsk", { batch: plan.id })} closeLabel={t(locale, "keepBatch")} onClose={() => setCanceling(false)}>
+    {canceling && <Sheet open hideCancel className="sheet-cancel" title={t(locale, "cancelBatchAsk", { batch: plan.id })} closeLabel={t(locale, "keepBatch")} onClose={() => dispatch({ type: "dismissConfirm" })}>
       <p>{cancelBody(locale, count, bags, storeName)}</p>
       <ul className="cf-list">
         <li className="cf-h"><span>{t(locale, "goingBackTo", { store: storeName })}</span><span>{count}</span></li>
@@ -576,13 +587,13 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
           <span className="cf-nm"><b>{order.primary}</b></span>
         </li>)}
       </ul>
-      <button type="button" className="rb-keep" onClick={() => setCanceling(false)}>{t(locale, "keepBatch")}</button>
+      <button type="button" className="rb-keep" onClick={() => dispatch({ type: "dismissConfirm" })}>{t(locale, "keepBatch")}</button>
       <button type="button" className="r4-btn-danger" disabled={saving} onClick={() => void confirmCancel()}>{t(locale, "yesCancelBatch")}</button>
     </Sheet>}
-    {confirming && <Sheet open hideCancel className="sheet-cancel r5-confirm" title={confirmCopy.title} closeLabel={t(locale, "notYet")} onClose={() => setConfirming(false)}>
+    {confirming && <Sheet open hideCancel className="sheet-cancel r5-confirm" title={confirmCopy.title} closeLabel={t(locale, "notYet")} onClose={() => dispatch({ type: "dismissConfirm" })}>
       <p>{confirmCopy.body}</p>
       <button ref={confirmButton} type="button" className="btn" disabled={saving} onClick={() => void send()}>{t(locale, "ordersMarkSent")}</button>
-      <button type="button" className="rb-keep" onClick={() => setConfirming(false)}>{t(locale, "notYet")}</button>
+      <button type="button" className="rb-keep" onClick={() => dispatch({ type: "dismissConfirm" })}>{t(locale, "notYet")}</button>
     </Sheet>}
     {opened && <OrderStub locale={locale} order={opened} batch={plan.id} onClose={() => setOpened(null)} swipe={orderSwipe} />}
   </main>;
