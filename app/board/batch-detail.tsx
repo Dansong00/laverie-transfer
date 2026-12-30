@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { startTransition, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { dueLabel, formatLocalDate, isOverdue, parseDueInstant } from "../../i18n/dates";
@@ -10,7 +10,7 @@ import { displayCustomerName } from "../../cents/customer-display";
 import { stores, type StoreId } from "../../db/stores";
 import { staffLabel } from "../../staff/label";
 import type { BatchChange } from "../../transfer/commands";
-import { commandOrderNumbers, type BoardSnapshot } from "../../transfer/board-snapshot";
+import { commandOrderNumbers, historyByOrderNumber, type BoardSnapshot } from "../../transfer/board-snapshot";
 import { HistoryTimeline, OrderHistory, latestEvent } from "../ui/history-timeline";
 import { OrderSheet } from "../ui/order-sheet";
 import { BackButton } from "../ui/back-button";
@@ -201,6 +201,7 @@ export function BatchDetail({
     ? t(locale, "boardSendReturnHint", { total: snapshot.total }) : "";
   const firstReady = snapshot.orders.find((order) => order.phase === "ready_for_return")?.orderNumber;
   const history = snapshot.history;
+  const historyByOrder = useMemo(() => historyByOrderNumber(history), [history]);
 
   return <BoardChangesOverride value={value}>
     {!state.conflict && (parent.message || parent.uncertain) && <div className="banner banner-warn" role="alert">
@@ -240,7 +241,7 @@ export function BatchDetail({
           const editable = atDestination && order.active;
           const orderKey = { storeId: origin, orderNumber: order.orderNumber };
           const action = phase === "received" ? "startProcessing" : "markReady";
-          const orderHistory = history.filter(entry => entry.handoff.orderNumber === order.orderNumber);
+          const orderHistory = historyByOrder.get(order.orderNumber) ?? [];
           const newest = [...orderHistory].reverse().find(entry => entry.handoff.action !== "correctSentMembership");
           const event = newest ? latestEvent(locale, newest, origin, snapshot.destination) : null;
           const row = state.rows[order.orderNumber];

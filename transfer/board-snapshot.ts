@@ -160,6 +160,17 @@ export function toBoardSnapshot(detail: {
   };
 }
 
+export function historyByOrderNumber(history: BoardHistoryEntry[]) {
+  const grouped = new Map<string, BoardHistoryEntry[]>();
+  for (const entry of history) {
+    const orderNumber = entry.handoff.orderNumber;
+    const entries = grouped.get(orderNumber);
+    if (entries) entries.push(entry);
+    else grouped.set(orderNumber, [entry]);
+  }
+  return grouped;
+}
+
 export function recountSnapshot(snapshot: BoardSnapshot, orders: BoardOrderSnapshot[]): BoardSnapshot {
   const phaseCounts: Record<string, number> = {};
   for (const order of orders) {
