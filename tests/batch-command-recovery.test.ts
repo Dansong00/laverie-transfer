@@ -210,6 +210,61 @@ test("an invalid savedAt entry is kept so a pending change can still recover", (
   expect(recovered.command).toMatchObject({ batchId: "SOHO-B002", add: ["2"] });
 });
 
+test("parallel board saves can start another change while one is outstanding", () => {
+  const storage = memoryStorage();
+  persistOutgoingChange(
+    storage,
+    pendingBatchPrefix("staff-1", "soho", "SOHO-B001") + "op-a",
+    JSON.stringify({ kind: "runAction", action: "markReady", batchId: "SOHO-B001" }),
+  );
+  const prepared = preparePendingSubmit({
+    storage,
+    staffId: "staff-1",
+    origin: "soho",
+    batchId: "SOHO-B001",
+    change: {
+      kind: "runAction",
+      action: "markReady",
+      origin: "soho",
+      store: "soho",
+      batchId: "SOHO-B001",
+      expectedVersion: 2,
+      orderKeys: [{ storeId: "soho", orderNumber: "2" }],
+    },
+    operationId: "op-b",
+    parallel: true,
+  });
+  expect(prepared.ok).toBe(true);
+  if (!prepared.ok) return;
+  expect(prepared.key).toBe(pendingBatchPrefix("staff-1", "soho", "SOHO-B001") + "op-b");
+  expect(prepared.body).toContain('"operationId":"op-b"');
+});
+
+test("a board retry reuses the failed operation id", () => {
+  const storage = memoryStorage();
+  const prepared = preparePendingSubmit({
+    storage,
+    staffId: "staff-1",
+    origin: "soho",
+    batchId: "SOHO-B001",
+    change: {
+      kind: "runAction",
+      action: "markReady",
+      origin: "soho",
+      store: "soho",
+      batchId: "SOHO-B001",
+      expectedVersion: 2,
+      orderKeys: [{ storeId: "soho", orderNumber: "1" }],
+    },
+    operationId: "retry-op",
+    parallel: true,
+  });
+  expect(prepared.ok).toBe(true);
+  if (!prepared.ok) return;
+  expect(prepared.key.endsWith("retry-op")).toBe(true);
+  expect(prepared.body).toContain('"operationId":"retry-op"');
+});
+
 test("expired pending operations are not recovered", () => {
   const now = Date.UTC(2026, 11, 28, 12, 0, 0);
   const storage = memoryStorage();
