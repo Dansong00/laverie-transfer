@@ -396,6 +396,21 @@ test("a denied provider check recorded before a crash still counts as a failed a
   expect((await pool.query("select id from sessions")).rowCount).toBe(0);
 });
 
+test("recovering an old denied check keeps the original failure time", async () => {
+  await request();
+  const otp = (await pool.query("select id from otp_codes")).rows[0].id;
+  await pool.query("insert into otp_failures(phone,failed_at) select $1,now() from generate_series(1,9)", [phone]);
+  await pool.query(
+    `insert into otp_verify_reservations(phone,otp_id,created_at,expires_at,outcome)
+     values ($1,$2,now() - interval '24 hours 1 second',now() - interval '24 hours','denied')`,
+    [phone, otp],
+  );
+  expect(await verifySignInCode(phone, code)).toMatchObject({ token: expect.any(String) });
+  expect((await pool.query(
+    "select count(*)::int as n from otp_failures where failed_at > now() - interval '24 hours'",
+  )).rows[0].n).toBe(9);
+});
+
 test("repeated wrong codes still lock the challenge after provider errors", async () => {
   await request();
   vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }));

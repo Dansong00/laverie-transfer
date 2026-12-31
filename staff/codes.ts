@@ -53,6 +53,7 @@ async function recoverVerifyReservations(tx: AuthTransaction, phone: string) {
   const denied = await tx.select({
     id: otpVerifyReservations.id,
     otpId: otpVerifyReservations.otpId,
+    createdAt: otpVerifyReservations.createdAt,
   }).from(otpVerifyReservations).where(and(
     eq(otpVerifyReservations.phone, phone),
     eq(otpVerifyReservations.outcome, "denied"),
@@ -61,7 +62,7 @@ async function recoverVerifyReservations(tx: AuthTransaction, phone: string) {
     await tx.update(otpCodes).set({
       failedAttempts: sql`${otpCodes.failedAttempts} + 1`,
     }).where(eq(otpCodes.id, reservation.otpId));
-    await tx.insert(otpFailures).values({ phone, failedAt: sql`statement_timestamp()` });
+    await tx.insert(otpFailures).values({ phone, failedAt: reservation.createdAt });
     await tx.delete(otpVerifyReservations).where(eq(otpVerifyReservations.id, reservation.id));
   }
   await tx.delete(otpVerifyReservations).where(and(
