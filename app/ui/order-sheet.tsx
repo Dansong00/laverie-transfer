@@ -17,7 +17,7 @@ import { ConfirmSheet } from "./confirm-sheet";
 
 type Props = {
   locale: Locale; number: string; name: CustomerDisplay; batch: string; origin: string; destination: string;
-  phase: string; detergent: boolean; bags?: number; due?: string; overdue?: boolean;
+  phase: string; detergent: boolean; due?: string; overdue?: boolean;
   showReturnHint: boolean; ready: number; total: number;
   latest?: { who: string; verb: string; store: string }; latestTime?: string;
   advance?: StoreAction; back?: Omit<Extract<PhaseCorrection, { kind: "stepBackOrder" }>, "reason">; children: ReactNode;

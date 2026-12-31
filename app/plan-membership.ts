@@ -9,7 +9,6 @@ export type PlanMember = {
   secondary: string;
   due: string;
   dueAt: string | null;
-  bags: number | null;
   detergent: boolean;
 };
 
@@ -19,14 +18,12 @@ function byNumber(orders: PlanMember[]) {
 
 export function refreshPlanMembers(
   rows: PlannedMemberResult[] | undefined,
-  known: Map<string, PlanMember>,
   locale: Locale,
   fallback: PlanMember[] = [],
 ) {
   if (!rows) return fallback;
   return byNumber(
     rows.map((row) => {
-      const existing = known.get(row.orderNumber);
       const name = displayCustomerName({
         firstName: row.customerFirstName,
         lastName: row.customerLastName,
@@ -38,7 +35,6 @@ export function refreshPlanMembers(
         secondary: name.secondary,
         due: dueLabel(locale, parseDueInstant(row.dueAt)),
         dueAt: row.dueAt,
-        bags: existing?.bags ?? null,
         detergent: row.isPersonalDetergent === true,
       };
     }),

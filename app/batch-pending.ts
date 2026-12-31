@@ -112,6 +112,12 @@ function pendingSlot(command: PendingCommand) {
   return typeof command.batchId === "string" && command.batchId ? command.batchId : "new";
 }
 
+// Writes moved from planned-batch:${staffId}:${origin}:${operationId} to
+// planned-batch:${staffId}:${origin}:${batchId}:${operationId} on 2026-12-25.
+// Keep this rewrite until 2027-03-25: localStorage has no TTL, and a leftover
+// UUID key can sit on a staff phone until the next recovery pass. After that
+// date, delete migrateLegacyPendingOperations if recoveries no longer rewrite
+// those keys.
 export function migrateLegacyPendingOperations(storage: PendingStorage, storePrefix: string, now = Date.now()) {
   try {
     for (const key of storageKeys(storage)) {
@@ -136,6 +142,8 @@ export function migrateLegacyPendingOperations(storage: PendingStorage, storePre
   }
 }
 
+// Shared by readPendingOperation and recoverPendingOperations so empty values
+// and corrupt JSON are cleaned up in one place.
 function readStored(storage: PendingStorage, key: string, now: number) {
   const raw = storage.getItem(key);
   if (!raw) {

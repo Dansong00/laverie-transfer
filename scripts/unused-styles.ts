@@ -132,6 +132,34 @@ export function unusedStyleClasses(root: string) {
   return unused;
 }
 
+function dataScreenValues(source: string) {
+  const values = new Set<string>();
+  for (const match of source.matchAll(/\bdata-screen\s*=\s*(?:"([^"]*)"|'([^']*)'|\{([^}]*)\})/g)) {
+    const literal = match[1] ?? match[2];
+    if (literal) values.add(literal);
+    const expression = match[3] ?? "";
+    for (const piece of expression.matchAll(/["']([^"']+)["']/g)) values.add(piece[1]);
+  }
+  return values;
+}
+
+export function unusedDataScreenSelectors(root: string) {
+  const values = new Set<string>();
+  for (const file of walk(join(root, "app"))) {
+    if (!/\.(ts|tsx)$/.test(file) || file.includes(`${join("app", "styles")}`)) continue;
+    for (const value of dataScreenValues(readFileSync(file, "utf8"))) values.add(value);
+  }
+  const unused = new Map<string, string[]>();
+  for (const file of walk(join(root, "app", "styles"))) {
+    if (!file.endsWith(".css")) continue;
+    const css = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const prefixes = [...css.matchAll(/\[data-screen\^=["']([^"']+)["']\]/g)].map((match) => match[1]);
+    const missing = [...new Set(prefixes.filter((prefix) => ![...values].some((value) => value.startsWith(prefix))))].sort();
+    if (missing.length) unused.set(file.slice(root.length + 1), missing);
+  }
+  return unused;
+}
+
 function nextBreak(css: string, start: number, end: number) {
   let quote = "";
   for (let index = start; index < end; index += 1) {
