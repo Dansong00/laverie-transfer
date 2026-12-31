@@ -2,12 +2,20 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { getDb } from "../db/client";
 import { batches, batchOrders, handoffs, operations, staff } from "../db/schema";
 import { BatchError, type PhaseCorrection } from "./commands";
+import {
+  correctionFromPhase,
+  correctionOrderCount,
+  correctionReason,
+  operationBatchVersion,
+  operationSucceeded,
+  operationTravelToPhase,
+} from "./operation-lifecycle";
 import { travelPhase } from "./processing";
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 export type CorrectionRecord = { fromPhase: string; toPhase: string; reason: string; orderCount: number };
 
-export const correctionReason = sql<string | null>`${operations.result} #>> '{result,correction,reason}'`;
+export { correctionReason };
 
 // The batch lock and expected version are checked before any correction runs.
 export async function reversePhase(
@@ -74,7 +82,7 @@ export async function reversePhase(
           ),
         ),
       )
-      .orderBy(asc(handoffs.orderNumber), desc(sql`(${operations.result} #>> '{result,version}')::integer`));
+      .orderBy(asc(handoffs.orderNumber), desc(operationBatchVersion));
     if (originals.length !== members.length)
       throw new BatchError(409, "BATCH_HANDOFF_NOT_FOUND");
     await tx.insert(handoffs).values(
@@ -126,8 +134,8 @@ export function listEmptyCorrections(db: Pick<Tx, "select">, batchId: string) {
       at: operations.createdAt,
       staffName: staff.name,
       reason: correctionReason,
-      fromPhase: sql<string>`${operations.result} #>> '{result,correction,fromPhase}'`,
-      toPhase: sql<string>`${operations.result} #>> '{result,correction,toPhase}'`,
+      fromPhase: sql<string>`${correctionFromPhase}`,
+      toPhase: sql<string>`${operationTravelToPhase}`,
     })
     .from(operations)
     .innerJoin(staff, eq(staff.id, operations.staffId))
@@ -135,7 +143,8 @@ export function listEmptyCorrections(db: Pick<Tx, "select">, batchId: string) {
       and(
         eq(operations.batchId, batchId),
         eq(operations.kind, "correctTravelPhase"),
-        sql`${operations.result} #>> '{result,correction,orderCount}' = '0'`,
+        operationSucceeded,
+        sql`${correctionOrderCount} = 0`,
       ),
     )
     .orderBy(asc(operations.createdAt));

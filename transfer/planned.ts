@@ -8,6 +8,7 @@ import { getProfile, hasValidSessionToken } from "../staff/session";
 import { BatchError, parseBatchCommand, type BatchChange } from "./commands";
 
 import { reversePhase, type CorrectionRecord } from "./corrections";
+import { lifecycleWrite } from "./operation-lifecycle";
 import { advanceAtStore, isStoreAction } from "./processing";
 import { changeContents, type Confirmation } from "./contents";
 import { readBatchDetail } from "./board";
@@ -412,6 +413,7 @@ export async function saveBatch(token: string | undefined, input: unknown, check
       .update(operations)
       .set({
         result: outcome,
+        ...lifecycleWrite(kind, outcome),
         ...(outcome.ok && { batchId: outcome.result.batchId }),
       })
       .where(eq(operations.operationId, operationId));
