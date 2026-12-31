@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { sessionToken } from "../staff/session";
 import { getBatch, listBatchesForStore } from "../transfer/board";
@@ -221,4 +222,119 @@ test("historical-format rows keep processing phases, counts, and correction hist
     where result ? 'legacy'
   `);
   expect(await lifecycleView()).toEqual(current);
+});
+
+test("a replay or Check pending leaves typed lifecycle columns unchanged", async () => {
+  await saveBatch(token, create(["1"]));
+  const departure = send();
+  expect(await saveBatch(token, departure)).toMatchObject({ ok: true, result: { version: 2 } });
+  const receipt = receive(2);
+  expect(await saveBatch(token, receipt)).toMatchObject({ ok: true, result: { version: 3 } });
+  const before = await pool.query(
+    `select operation_id, succeeded, batch_version, travel_to_phase, correction_from_phase,
+            correction_order_count, correction_reason, result
+     from operations
+     where operation_id = any($1::uuid[])
+     order by operation_id`,
+    [[departure.operationId, receipt.operationId]],
+  );
+
+  expect(await saveBatch(token, receipt)).toMatchObject({ ok: true, replayed: true });
+  expect(await saveBatch(token, receipt, true)).toMatchObject({ ok: true, replayed: true });
+  expect(await saveBatch(token, { ...receive(3), operationId: randomUUID() }, true)).toBeNull();
+
+  const after = await pool.query(
+    `select operation_id, succeeded, batch_version, travel_to_phase, correction_from_phase,
+            correction_order_count, correction_reason, result
+     from operations
+     where operation_id = any($1::uuid[])
+     order by operation_id`,
+    [[departure.operationId, receipt.operationId]],
+  );
+  expect(after.rows).toEqual(before.rows);
+});
+
+test("rollout rows written with only historical result JSON keep the same lifecycle", async () => {
+  await pool.query("update staff set role='admin' where id=$1", [staffId]);
+  await saveBatch(token, create(["1"]));
+  await saveBatch(token, send());
+  await saveBatch(token, correction(2, "1"));
+  await saveBatch(token, receive(3));
+  expect(await saveBatch(token, travelBack(4))).toMatchObject({ ok: true });
+  const current = await lifecycleView();
+
+  await clearTypedColumns();
+  expect(await typedColumns()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: "receive", succeeded: null, travel_to_phase: null }),
+      expect.objectContaining({ kind: "correctTravelPhase", succeeded: null, correction_order_count: null }),
+    ]),
+  );
+  expect(await lifecycleView()).toEqual(current);
+});
+
+test("malformed historical version and orderCount values do not break lifecycle reads", async () => {
+  await pool.query("update staff set role='admin' where id=$1", [staffId]);
+  await saveBatch(token, create(["1"]));
+  await saveBatch(token, send());
+  await saveBatch(token, correction(2, "1"));
+  await saveBatch(token, receive(3));
+  expect(await saveBatch(token, travelBack(4))).toMatchObject({ ok: true });
+  await clearTypedColumns();
+  const malformed = await pool.query<{ operation_id: string; kind: string; result: { result?: { version?: unknown; correction?: { orderCount?: unknown } } } }>(
+    "select operation_id, kind, result from operations where kind in ('receive', 'correctTravelPhase')",
+  );
+  for (const row of malformed.rows) {
+    const payload = row.result.result ?? {};
+    if (row.kind === "receive") payload.version = "abc";
+    if (row.kind === "correctTravelPhase" && payload.correction) payload.correction.orderCount = "none";
+    await pool.query("update operations set result=$1 where operation_id=$2", [
+      { ...row.result, result: payload },
+      row.operation_id,
+    ]);
+  }
+
+  await expect(lifecycleView()).resolves.toEqual(
+    expect.objectContaining({
+      emptyCorrections: [],
+    }),
+  );
+});
+
+test("migration 0013 backfill stores NULL for non-numeric version and orderCount", async () => {
+  await saveBatch(token, create(["1"]));
+  await saveBatch(token, send());
+  const { rows: staffRows } = await pool.query<{ staff_id: string }>(
+    "select staff_id from operations where kind='send'",
+  );
+  const staff = staffRows[0]?.staff_id;
+  await pool.query(
+    `insert into operations(operation_id, staff_id, kind, batch_id, request_hash, result, created_at)
+     values
+       ($1, $3, 'receive', 'SOHO-B001', 'malformed-version',
+        '{"ok":true,"result":{"batchId":"SOHO-B001","version":"abc","cancelled":false}}', now()),
+       ($2, $3, 'correctTravelPhase', 'SOHO-B001', 'malformed-count',
+        '{"ok":true,"result":{"batchId":"SOHO-B001","version":4,"cancelled":false,"correction":{"fromPhase":"received","toPhase":"sent","reason":"x","orderCount":"none"}}}', now())`,
+    [randomUUID(), randomUUID(), staff],
+  );
+
+  const backfill = readFileSync("drizzle/0013_operation_lifecycle.sql", "utf8")
+    .split("--> statement-breakpoint")
+    .at(-1);
+  expect(backfill).toContain("batch_version");
+  await pool.query(backfill!);
+
+  expect(
+    (
+      await pool.query(
+        `select kind, succeeded, batch_version, correction_order_count
+         from operations
+         where request_hash in ('malformed-version', 'malformed-count')
+         order by kind`,
+      )
+    ).rows,
+  ).toEqual([
+    { kind: "correctTravelPhase", succeeded: true, batch_version: 4, correction_order_count: null },
+    { kind: "receive", succeeded: true, batch_version: null, correction_order_count: null },
+  ]);
 });

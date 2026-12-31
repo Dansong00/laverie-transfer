@@ -10,7 +10,21 @@ import { operations } from "../db/schema";
 
 export const historicalOperationSucceeded = sql<boolean>`${operations.result}->>'ok' = 'true'`;
 
-export const historicalBatchVersion = sql<number>`(${operations.result} #>> '{result,version}')::integer`;
+function historicalInteger(value: ReturnType<typeof sql>) {
+  return sql<number | null>`case
+    when (${value}) ~ '^-?[0-9]+$' then
+      case
+        when (${value})::numeric between -2147483648 and 2147483647
+        then (${value})::integer
+        else null
+      end
+    else null
+  end`;
+}
+
+export const historicalBatchVersion = historicalInteger(
+  sql`${operations.result} #>> '{result,version}'`,
+);
 
 export const historicalTravelToPhase = sql<string>`case ${operations.kind}
   when 'send' then 'sent'
@@ -20,8 +34,8 @@ end`;
 
 export const historicalCorrectionFromPhase = sql<string | null>`${operations.result} #>> '{result,correction,fromPhase}'`;
 
-export const historicalCorrectionOrderCount = sql<
-  string | null
->`${operations.result} #>> '{result,correction,orderCount}'`;
+export const historicalCorrectionOrderCount = historicalInteger(
+  sql`${operations.result} #>> '{result,correction,orderCount}'`,
+);
 
 export const historicalCorrectionReason = sql<string | null>`${operations.result} #>> '{result,correction,reason}'`;

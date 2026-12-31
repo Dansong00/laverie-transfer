@@ -21,7 +21,7 @@ export const correctionFromPhase = sql<
 
 export const correctionOrderCount = sql<
   number | null
->`coalesce(${operations.correctionOrderCount}, (${historicalCorrectionOrderCount})::integer)`;
+>`coalesce(${operations.correctionOrderCount}, ${historicalCorrectionOrderCount})`;
 
 export const correctionReason = sql<
   string | null

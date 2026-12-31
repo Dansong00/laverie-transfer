@@ -15,7 +15,16 @@ UPDATE "operations"
 SET
   "succeeded" = ("result"->>'ok') = 'true',
   "batch_version" = CASE
-    WHEN ("result"->>'ok') = 'true' THEN ("result"#>>'{result,version}')::integer
+    WHEN ("result"->>'ok') = 'true' THEN
+      CASE
+        WHEN ("result"#>>'{result,version}') ~ '^-?[0-9]+$' THEN
+          CASE
+            WHEN ("result"#>>'{result,version}')::numeric BETWEEN -2147483648 AND 2147483647
+              THEN ("result"#>>'{result,version}')::integer
+            ELSE NULL
+          END
+        ELSE NULL
+      END
     ELSE NULL
   END,
   "travel_to_phase" = CASE
@@ -30,8 +39,16 @@ SET
     ELSE NULL
   END,
   "correction_order_count" = CASE
-    WHEN ("result"->>'ok') = 'true' AND "result"#>>'{result,correction,orderCount}' IS NOT NULL
-      THEN ("result"#>>'{result,correction,orderCount}')::integer
+    WHEN ("result"->>'ok') = 'true' THEN
+      CASE
+        WHEN ("result"#>>'{result,correction,orderCount}') ~ '^-?[0-9]+$' THEN
+          CASE
+            WHEN ("result"#>>'{result,correction,orderCount}')::numeric BETWEEN -2147483648 AND 2147483647
+              THEN ("result"#>>'{result,correction,orderCount}')::integer
+            ELSE NULL
+          END
+        ELSE NULL
+      END
     ELSE NULL
   END,
   "correction_reason" = CASE
