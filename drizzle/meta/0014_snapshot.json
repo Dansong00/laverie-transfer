@@ -1,5 +1,5 @@
 {
-  "id": "cfb5c18e-c777-4856-954f-187d700b5557",
+  "id": "5a39d08d-4dfb-47dc-86e5-4297ad0a2f7b",
   "prevId": "7d1f7c6a-0163-49e1-9625-bfe5c430516d",
   "version": "7",
   "dialect": "postgresql",
@@ -817,6 +817,42 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "succeeded": {
+          "name": "succeeded",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "batch_version": {
+          "name": "batch_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "travel_to_phase": {
+          "name": "travel_to_phase",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "correction_from_phase": {
+          "name": "correction_from_phase",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "correction_order_count": {
+          "name": "correction_order_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "correction_reason": {
+          "name": "correction_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
