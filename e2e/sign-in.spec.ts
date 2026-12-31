@@ -70,6 +70,7 @@ test("staff can sign in from a text, refresh and sign out", async ({ page, conte
   } finally {
     await pool.query("delete from cents_orders where (store_id, order_number) in (('soho','E2E-S7-SO'), ('east_village','E2E-S7-EV'))");
     await pool.query("delete from sessions where staff_id=$1", [person.id]);
+    await pool.query("delete from otp_verify_reservations where phone=$1", [phone]);
     await pool.query("delete from otp_codes where phone=$1", [phone]);
     await pool.query("delete from otp_requests where phone=$1", [phone]);
     await pool.query("delete from staff where id=$1", [person.id]);

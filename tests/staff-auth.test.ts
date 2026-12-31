@@ -411,6 +411,44 @@ test("recovering an old denied check keeps the original failure time", async () 
   )).rows[0].n).toBe(9);
 });
 
+async function sweepExpiredReservationDuringCheck(submitted: string) {
+  const transport = vi.mocked(fetch).getMockImplementation();
+  if (!transport) throw new Error("Expected the staff Verify fixture");
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let checks = 0;
+  vi.mocked(fetch).mockImplementation(async (input, options) => {
+    if (String(input).includes("VerificationCheck")) {
+      checks += 1;
+      if (checks === 1) await gate;
+    }
+    return transport(input, options);
+  });
+  const pending = verifySignInCode(phone, submitted);
+  await vi.waitFor(() => expect(checks).toBe(1));
+  await pool.query("update otp_verify_reservations set expires_at=now() - interval '1 second'");
+  const wrong = code === "000000" ? "111111" : "000000";
+  expect(await verifySignInCode(phone, wrong)).toBeNull();
+  expect((await pool.query("select id from otp_verify_reservations where outcome is null")).rowCount).toBe(0);
+  release();
+  return pending;
+}
+
+test("a denied code still counts after its reservation expires and is swept", async () => {
+  await request();
+  const wrong = code === "000000" ? "111111" : "000000";
+  expect(await sweepExpiredReservationDuringCheck(wrong)).toBeNull();
+  expect((await pool.query("select failed_attempts from otp_codes")).rows[0].failed_attempts).toBe(2);
+  expect((await pool.query("select id from otp_failures")).rowCount).toBe(2);
+  expect((await pool.query("select id from sessions")).rowCount).toBe(0);
+});
+
+test("an approved code still signs in after its reservation expires and is swept", async () => {
+  await request();
+  expect(await sweepExpiredReservationDuringCheck(code)).toMatchObject({ token: expect.any(String) });
+  expect((await pool.query("select consumed_at from otp_codes")).rows[0].consumed_at).toBeTruthy();
+});
+
 test("repeated wrong codes still lock the challenge after provider errors", async () => {
   await request();
   vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }));

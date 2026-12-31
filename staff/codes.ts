@@ -209,24 +209,6 @@ export async function verifySignInCode(input: unknown, code: unknown, clientIp =
     });
     throw error;
   }
-  await getDb().transaction(async tx => {
-    await tx.execute(lockPhone(phone));
-    const now = new Date();
-    const [person] = await tx.select({ id: staff.id }).from(staff).where(activePhone(phone)).for("share");
-    const [otp] = await tx.select().from(otpCodes)
-      .where(and(eq(otpCodes.phone, phone), isNull(otpCodes.consumedAt)))
-      .orderBy(desc(otpCodes.createdAt)).limit(1);
-    const current = Boolean(
-      person && person.id === pending.staffId && otp && otp.id === pending.otpId
-        && otp.verificationSid === pending.verificationSid,
-    );
-    const usable = Boolean(current && otp && otp.expiresAt > now && otp.expiresAt.getTime() > Date.now());
-    const outcome = !approved ? (current ? "denied" : "error") : (usable ? "approved" : "error");
-    await tx.update(otpVerifyReservations).set({ outcome }).where(and(
-      eq(otpVerifyReservations.id, pending.reservationId),
-      isNull(otpVerifyReservations.outcome),
-    ));
-  });
   const result = await getDb().transaction(async tx => {
     await tx.execute(lockPhone(phone));
     await recoverVerifyReservations(tx, phone);
@@ -239,8 +221,13 @@ export async function verifySignInCode(input: unknown, code: unknown, clientIp =
       person && person.id === pending.staffId && otp && otp.id === pending.otpId
         && otp.verificationSid === pending.verificationSid,
     );
+    await tx.delete(otpVerifyReservations).where(eq(otpVerifyReservations.id, pending.reservationId));
     if (!approved) {
       if (!current) return null;
+      await tx.update(otpCodes).set({
+        failedAttempts: sql`${otpCodes.failedAttempts} + 1`,
+      }).where(eq(otpCodes.id, pending.otpId));
+      await tx.insert(otpFailures).values({ phone, failedAt: sql`statement_timestamp()` });
       return await recentFailures(tx, phone) >= phoneFailureLimit ? "locked" as const : null;
     }
     if (!current || !person || !otp || otp.expiresAt <= now || otp.expiresAt.getTime() <= Date.now()) return null;
