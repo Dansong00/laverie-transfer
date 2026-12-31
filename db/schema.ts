@@ -201,6 +201,14 @@ export const operations = pgTable(
     requestHash: text("request_hash").notNull(),
     result: jsonb("result").notNull(),
     createdAt: timestamp("created_at", tz).notNull(),
+    // Typed lifecycle facts for batch operations. Null on rows written before
+    // these columns existed; historical-operation-result.ts reads those rows.
+    succeeded: boolean("succeeded"),
+    batchVersion: integer("batch_version"),
+    travelToPhase: text("travel_to_phase"),
+    correctionFromPhase: text("correction_from_phase"),
+    correctionOrderCount: integer("correction_order_count"),
+    correctionReason: text("correction_reason"),
   },
   (table) => [index("operations_batch_id_created_at_idx").on(table.batchId, table.createdAt.desc())],
 );

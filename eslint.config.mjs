@@ -326,6 +326,39 @@ const laverie = {
         };
       },
     },
+    "use-operation-lifecycle": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          useOperationLifecycle:
+            "Read batch lifecycle from typed operations columns through transfer/operation-lifecycle. Historical API result JSON belongs only in transfer/historical-operation-result.ts.",
+        },
+      },
+      create(context) {
+        const filename = context.filename.replaceAll("\\", "/");
+        if (filename.endsWith("/transfer/historical-operation-result.ts")) return {};
+        function sqlText(node) {
+          if (node.type === "Literal" && typeof node.value === "string") return node.value;
+          if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
+            return node.quasis.map((quasi) => quasi.value.cooked ?? "").join("");
+          }
+          if (node.type === "TemplateElement") return node.value.cooked ?? "";
+          return "";
+        }
+        function reportIfHistorical(node) {
+          const text = sqlText(node);
+          if (/result\s*(?:#>>|->>)/.test(text) || /\{result,/.test(text)) {
+            context.report({ node, messageId: "useOperationLifecycle" });
+          }
+        }
+        return {
+          Literal: reportIfHistorical,
+          TemplateLiteral: reportIfHistorical,
+          TemplateElement: reportIfHistorical,
+        };
+      },
+    },
     "no-hard-navigation": {
       meta: {
         type: "problem",
@@ -415,6 +448,7 @@ const eslintConfig = defineConfig([
       "laverie/use-display-phase": "error",
       "laverie/no-external-io-in-transaction": "error",
       "laverie/require-same-origin-json": "error",
+      "laverie/use-operation-lifecycle": "error",
       "laverie/no-hard-navigation": "error",
       "laverie/safe-test-database": "error",
     },
