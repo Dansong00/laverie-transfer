@@ -4,16 +4,14 @@ import { OrderNumber } from "../ui/order-number";
 import { AppHeader } from "../ui/app-header";
 import { BackButton } from "../ui/back-button";
 import { Toast } from "../ui/toast";
-import { sentBatchesAt, contentsHistory } from "../../transfer/contents";
-import { plannedBatches, plannedMemberDetails } from "../../transfer/planned";
 import { BatchEditor, type PlanOrder } from "./batch-editor";
+import { loadOrdersView } from "./load";
 import { Planner } from "./planner";
 import { RememberBoard } from "../board/remember-board";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { displayCustomerName } from "../../cents/customer-display";
-import { listEligibleOrders } from "../../db/eligible-orders";
 import { stores } from "../../db/stores";
 import { dueLabel, formatLocalDate } from "../../i18n/dates";
 import { t, type Locale } from "../../i18n";
@@ -66,20 +64,12 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
   const query = await searchParams;
   const store = query.store ?? "soho";
   if (store !== "soho" && store !== "east_village") notFound();
-  const [orders, plans, trips] = await Promise.all([
-    listEligibleOrders(store),
-    plannedBatches(store),
-    sentBatchesAt(store),
-  ]);
-  const listedTrips = trips.filter((t) => !t.confirmedEmpty);
-  const trip = trips.find((t) => t.id === query.contents);
-  if (query.contents && !trip) notFound();
-  const history = trip ? await contentsHistory(trip.id) : undefined;
-  const plan = plans.find((batch) => batch.id === query.batch);
-  if (query.batch && !plan) redirect("/orders?store=" + store);
-  if (plan) {
+  const loaded = await loadOrdersView(store, query);
+  if (loaded.kind === "notFound") notFound();
+  if (loaded.kind === "redirect") redirect(loaded.href);
+  if (loaded.kind === "plan") {
+    const { orders, plan, details } = loaded;
     const destination = store === "soho" ? "east_village" : "soho";
-    const details = await plannedMemberDetails(plan.id);
     const savedAgain = query.saved === "again" ? t(locale, "alreadySaved") : "";
     return <>
       <RememberBoard store={store} />
@@ -102,6 +92,10 @@ async function EligibleOrders({ searchParams, locale }: PageProps<"/orders"> & {
     </>;
   }
 
+  const { orders, plans, trips } = loaded;
+  const trip = loaded.kind === "contents" ? loaded.trip : undefined;
+  const history = loaded.kind === "contents" ? loaded.history : undefined;
+  const listedTrips = trips.filter((t) => !t.confirmedEmpty);
   const origin = trip ? (trip.origin === "east_village" ? "east_village" : "soho") : store;
   const count = trip ? history?.members.filter(member => !member.removedAt).length : undefined;
   const sentMessage = typeof query.sent === "string" ? t(locale, "ordersSentStatus", { batch: query.sent }) : "";
