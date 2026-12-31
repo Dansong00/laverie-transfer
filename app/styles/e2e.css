@@ -81,7 +81,6 @@
   color: hsl(var(--muted-foreground));
 }
 .who strong { display: block; color: hsl(var(--foreground)); font-weight: 650; }
-.who a { color: hsl(var(--muted-foreground)); font-weight: 500; }
 .switch {
   display: inline-flex;
   background: hsl(var(--muted));
@@ -98,11 +97,6 @@
   font-weight: 650;
   color: hsl(var(--muted-foreground));
   text-decoration: none;
-}
-.switch a.is-on {
-  background: hsl(var(--card));
-  color: hsl(var(--foreground));
-  box-shadow: 0 1px 2px hsl(var(--foreground) / 0.06);
 }
 .updated {
   font-size: 12px;
@@ -189,9 +183,6 @@
   color: hsl(var(--destructive));
   border: 1.5px solid hsl(var(--destructive));
 }
-
-/* History */
-.history-card { margin: 0 0 16px; }
 
 /* Bottom sheet */
 .sheet {
@@ -422,11 +413,6 @@ a.btn.btn-outline.btn-danger, .btn.btn-outline.btn-danger {
   min-height: 0;
   height: 100%;
 }
-.store-bar .switch a.is-on {
-  background: hsl(var(--store-switch-on));
-  color: hsl(var(--store-switch-on-fg));
-  box-shadow: 0 1px 2px hsl(var(--store) / 0.2);
-}
 
 .store-bar .updated { color: hsl(var(--store-ink) / 0.7); }
 
@@ -448,7 +434,6 @@ a.btn.btn-outline.btn-danger, .btn.btn-outline.btn-danger {
   gap: 8px;
 }
 .who-menu .who { text-align: right; }
-.who-menu .who a { display: none; } /* sign out lives in the menu */
 .menu-btn {
   display: inline-flex;
   align-items: center;
@@ -757,10 +742,6 @@ a.order-row { grid-template-columns: auto minmax(0, 1fr) 58px 96px 16px; }
 .e2e-page[data-screen^="batch-"] .btn-row { margin: 16px 0; gap: 6px; }
 .e2e-page[data-screen^="batch-"] .btn-hint { margin-top: -2px; }
 .e2e-page[data-screen^="batch-"] .e2e-body { padding-bottom: 16px; }
-.e2e-page[data-screen^="order-"] .e2e-body { padding-bottom: 20px; }
-.e2e-page[data-screen^="order-"] .order-row { min-height: 44px; }
-
-/* Order-history reason on a staff step-back */
 
 /* Next batch handoff: disabled until the batch is ready to travel */
 .btn-hint {
