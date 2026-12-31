@@ -1,4 +1,10 @@
+import { spawn } from "node:child_process";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { verifyFixture } from "../e2e/verify-fixture.mjs";
+import { hangVerifyWorker } from "./helpers/hang-verify-worker";
+import { requireSafeTestDatabaseUrl } from "./helpers/safe-test-database";
 import { setupStaffTestDatabase } from "./helpers/staff-database";
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { requestSignInCode, verifySignInCode } from "../staff/codes";
@@ -323,6 +329,92 @@ test("the last remaining verify attempt still accepts a correct code", async () 
   });
   expect((await pool.query("select consumed_at from otp_codes")).rows[0].consumed_at).toBeTruthy();
   expect((await pool.query("select * from otp_failures")).rowCount).toBe(9);
+});
+
+async function staffDatabaseUrl() {
+  const { rows } = await pool.query<{ name: string }>("select current_database() as name");
+  const url = new URL(requireSafeTestDatabaseUrl());
+  url.pathname = "/" + rows[0].name;
+  return url.toString();
+}
+
+async function killVerifyDuringProviderCheck(submitted: string) {
+  const dir = await mkdtemp(join(tmpdir(), "laverie-otp-crash-"));
+  const ready = join(dir, "ready");
+  const child = spawn(process.execPath, ["--import", "tsx", hangVerifyWorker.pathname], {
+    env: {
+      ...process.env,
+      DATABASE_URL: await staffDatabaseUrl(),
+      SESSION_SECRET: "integration-test-only-secret-at-least-32-bytes",
+      TWILIO_VERIFY_SERVICE_SID: "test-service",
+      TWILIO_ACCOUNT_SID: "test-account",
+      TWILIO_AUTH_TOKEN: "test-token",
+      HANG_VERIFY_PHONE: phone,
+      HANG_VERIFY_CODE: submitted,
+      HANG_VERIFY_READY: ready,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stderr = "";
+  child.stderr?.on("data", chunk => { stderr += String(chunk); });
+  try {
+    await vi.waitFor(async () => {
+      if (child.exitCode !== null) throw new Error(stderr || "Hang-verify worker exited before the provider check");
+      expect((await stat(ready).catch(() => null))?.isFile()).toBe(true);
+    }, { timeout: 8000 });
+    child.kill("SIGKILL");
+    await new Promise<void>(resolve => child.once("exit", () => resolve()));
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("a crash between reserving an attempt and the Twilio response does not consume a legitimate attempt", async () => {
+  await request();
+  await pool.query("update otp_codes set failed_attempts=4");
+  await killVerifyDuringProviderCheck(code);
+  expect((await pool.query("select failed_attempts from otp_codes")).rows[0].failed_attempts).toBe(4);
+  expect(await verifySignInCode(phone, code)).toBeNull();
+  await pool.query("update otp_verify_reservations set expires_at=now() - interval '1 second'");
+  expect(await verifySignInCode(phone, code)).toMatchObject({ token: expect.any(String) });
+  expect((await pool.query("select failed_attempts from otp_codes")).rows[0].failed_attempts).toBe(4);
+  expect((await pool.query("select consumed_at from otp_codes")).rows[0].consumed_at).toBeTruthy();
+}, 15000);
+
+test("a denied provider check recorded before a crash still counts as a failed attempt", async () => {
+  await request();
+  const otp = (await pool.query("select id from otp_codes")).rows[0].id;
+  await pool.query("update otp_codes set failed_attempts=4");
+  await pool.query(
+    `insert into otp_verify_reservations(phone,otp_id,created_at,expires_at,outcome)
+     values ($1,$2,now(),now() - interval '1 second','denied')`,
+    [phone, otp],
+  );
+  expect(await verifySignInCode(phone, code)).toBeNull();
+  expect((await pool.query("select failed_attempts from otp_codes")).rows[0].failed_attempts).toBe(5);
+  expect((await pool.query("select id from sessions")).rowCount).toBe(0);
+});
+
+test("repeated wrong codes still lock the challenge after provider errors", async () => {
+  await request();
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(verifySignInCode(phone, code)).rejects.toThrow(/unavailable/);
+  const wrong = code === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 5; i++) expect(await verifySignInCode(phone, wrong)).toBeNull();
+  expect(await verifySignInCode(phone, code)).toBeNull();
+  expect((await pool.query("select failed_attempts from otp_codes")).rows[0].failed_attempts).toBe(5);
+  expect((await pool.query("select id from sessions")).rowCount).toBe(0);
+});
+
+test("forced provider errors cannot unlock a code that already used its last attempt", async () => {
+  await request();
+  const wrong = code === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 5; i++) expect(await verifySignInCode(phone, wrong)).toBeNull();
+  vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 503 }));
+  await expect(verifySignInCode(phone, code)).resolves.toBeNull();
+  expect((await pool.query("select failed_attempts from otp_codes")).rows[0].failed_attempts).toBe(5);
+  expect((await pool.query("select id from sessions")).rowCount).toBe(0);
 });
 
 test.each([

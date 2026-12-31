@@ -20,6 +20,7 @@ const DOMAIN_TABLES = `
   otp_codes,
   otp_requests,
   otp_failures,
+  otp_verify_reservations,
   otp_traffic,
   cents_orders,
   cents_raw_events,
