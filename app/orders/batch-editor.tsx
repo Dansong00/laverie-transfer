@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { useRouter } from "next/navigation";
-import { cancelBody, dockHint, knownBags, sendConfirm } from "../../i18n/batch-copy";
+import { cancelBody, dockHint, sendConfirm } from "../../i18n/batch-copy";
 import { t, type Locale } from "../../i18n";
 import { isOverdue, sortEligible } from "../../i18n/dates";
 import type { StoreId } from "../../db/stores";
@@ -248,7 +248,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   }
 
   function membershipFrom(rows: PlannedMemberResult[] | undefined, fallback: PlanOrder[]) {
-    return refreshPlanMembers(rows, known, locale, fallback);
+    return refreshPlanMembers(rows, locale, fallback);
   }
 
   function applyMembership(base: PlanOrder[], change: { add: string[]; remove: { orderNumber: string }[] }) {
@@ -498,12 +498,11 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   }
 
   const count = members.length;
-  const bags = knownBags(members.map((order) => order.bags));
   const openPicks = picks.filter((id) => !members.some((order) => order.orderNumber === id));
   const pickedNote = !picker && openPicks.length > 0;
   const saving = shown === "saving";
   const eligibleNote = t(locale, visibleEligible.length === 1 ? "eligibleOne" : "eligibleMany", { count: visibleEligible.length, store: storeName });
-  const confirmCopy = sendConfirm(locale, plan.id, count, bags, destinationName);
+  const confirmCopy = sendConfirm(locale, plan.id, count, destinationName);
 
   return <main className={`e2e-body orders-screen plan-edit has-dock${undo ? " has-toast" : ""}`}>
     <div className="back-row">
@@ -517,7 +516,6 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     <p className="meta-line">
       <span className="route">{storeName} <span className="arrow">→</span> {destinationName}</span>
       <span><b>{count}</b> {t(locale, count === 1 ? "orderWord" : "ordersWord")}</span>
-      {bags !== null && <span><b>{bags}</b> {t(locale, bags === 1 ? "bagWord" : "bagsWord")}</span>}
     </p>
     <div className="r4-card">
       <div className="r4-cardhead">
@@ -527,7 +525,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       {members.length ? members.map((order) => (
         <div className="r4row r5-row" key={order.orderNumber}>
           <button type="button" className="r5-rowhit" aria-label={t(locale, "openOrder", { id: order.orderNumber, name: order.primary || order.orderNumber })} onClick={() => setOpened(order)} />
-          <OrderLine locale={locale} order={order} detergentLabel={t(locale, "personalDetergent")} />
+          <OrderLine order={order} detergentLabel={t(locale, "personalDetergent")} />
           <button type="button" className="r4-icon r5-rm" aria-label={t(locale, "removeFromBatch", { id: order.orderNumber })} disabled={saving} onClick={() => void remove(order.orderNumber)}>
             <StopIcon />
           </button>
@@ -550,7 +548,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
     <div className="dock-pin">
       {undo && <UndoToast locale={locale} id={undo.id} disabled={saving} onUndo={() => void undoRemove()} />}
       <button type="button" className="btn" disabled={!count || saving} onClick={() => { commitToast(); dispatch({ type: "askSend" }); }}>{t(locale, "ordersMarkSent")}</button>
-      <p className="btn-hint">{dockHint(locale, count, bags, destinationName)}</p>
+      <p className="btn-hint">{dockHint(locale, count, destinationName)}</p>
     </div>
     {picker && <Sheet open hideTitle hideCancel className="sheet-add" title={t(locale, "addOrders")} closeLabel={t(locale, "close")} onClose={closePicker}>
       <div className="sheet-grab rb-grab" aria-hidden="true" {...swipe} />
@@ -564,7 +562,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
           {visibleEligible.length ? visibleEligible.map((order) => {
             const on = picks.includes(order.orderNumber);
             return <div className={`r4row${on ? " is-sel" : ""}`} key={order.orderNumber} onClick={() => toggle(order.orderNumber)}>
-              <OrderLine locale={locale} order={order} detergentLabel={t(locale, "personalDetergent")} />
+              <OrderLine order={order} detergentLabel={t(locale, "personalDetergent")} />
               <button type="button" className={`r4-plus${on ? " is-on" : ""}`} aria-pressed={on} aria-label={t(locale, on ? "unpickOrder" : "pickOrder", { id: order.orderNumber })} onClick={(event) => { event.stopPropagation(); toggle(order.orderNumber); }}>
                 <i>{on ? <CheckIcon /> : <PlusIcon />}</i>
               </button>
@@ -579,7 +577,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
       </div>
     </Sheet>}
     {canceling && <Sheet open hideCancel className="sheet-cancel" title={t(locale, "cancelBatchAsk", { batch: plan.id })} closeLabel={t(locale, "keepBatch")} onClose={() => dispatch({ type: "dismissConfirm" })}>
-      <p>{cancelBody(locale, count, bags, storeName)}</p>
+      <p>{cancelBody(locale, count, storeName)}</p>
       <ul className="cf-list">
         <li className="cf-h"><span>{t(locale, "goingBackTo", { store: storeName })}</span><span>{count}</span></li>
         {members.map((order) => <li key={order.orderNumber}>
@@ -599,7 +597,7 @@ export function BatchEditor({ locale, staffId, origin, storeName, destinationNam
   </main>;
 }
 
-function OrderLine({ locale, order, detergentLabel }: { locale: Locale; order: PlanOrder; detergentLabel: string }) {
+function OrderLine({ order, detergentLabel }: { order: PlanOrder; detergentLabel: string }) {
   return <div className="r4-body">
     <div className="ord-main">
       <OrderNumber className="ord-num" value={order.orderNumber} />
@@ -609,7 +607,6 @@ function OrderLine({ locale, order, detergentLabel }: { locale: Locale; order: P
       </span>
     </div>
     <div className="ord-sub">
-      {order.bags !== null && <span className="r5-bags"><b>{order.bags}</b> {t(locale, order.bags === 1 ? "bagWord" : "bagsWord")}</span>}
       <span className={`r4-due${isOverdue(order.dueAt) ? " is-over" : ""}`}>{order.due}</span>
       {order.detergent && <span className="badge badge-hold">{detergentLabel}</span>}
     </div>
@@ -635,7 +632,6 @@ function OrderStub({ locale, order, batch, onClose, swipe }: {
         <h2 className="ord-num">{order.orderNumber}</h2>
         {name && <span className="ord-name">{name}</span>}
       </div>
-      {order.bags !== null && <div className="r5-orow"><span className="k">{t(locale, "orderBags")}</span><span>{order.bags}</span></div>}
       <div className="r5-orow"><span className="k">{t(locale, "orderDue")}</span><span className={`r4-due${isOverdue(order.dueAt) ? " is-over" : ""}`}>{order.due}</span></div>
       <div className="r5-orow"><span className="k">{t(locale, "orderStatus")}</span><span>{t(locale, "phasePlanned")}</span></div>
     </div>

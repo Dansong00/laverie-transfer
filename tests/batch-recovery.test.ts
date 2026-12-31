@@ -379,20 +379,6 @@ test("cleared pending operations do not leave correction reasons in storage", ()
 });
 
 test("membership updates replace outdated customer and due-date details", () => {
-  const known = new Map([
-    [
-      "1",
-      {
-        orderNumber: "1",
-        primary: "Old",
-        secondary: "Name",
-        due: "Due Mon",
-        dueAt: "2026-12-01T05:00:00.000Z",
-        bags: 2,
-        detergent: false,
-      },
-    ],
-  ]);
   const refreshed = refreshPlanMembers(
     [
       {
@@ -404,7 +390,6 @@ test("membership updates replace outdated customer and due-date details", () => 
         isPersonalDetergent: true,
       },
     ],
-    known,
     "en",
   );
   expect(refreshed).toEqual([
@@ -414,7 +399,6 @@ test("membership updates replace outdated customer and due-date details", () => 
       secondary: "Ada",
       due: dueLabel("en", new Date("2026-12-25T05:00:00.000Z")),
       dueAt: "2026-12-25T05:00:00.000Z",
-      bags: 2,
       detergent: true,
     },
   ]);

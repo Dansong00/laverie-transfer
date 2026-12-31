@@ -77,7 +77,7 @@
 .r4-body .ord-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .r4-body .ord-num, .cf-num, .rb-toast .id { font-family: var(--font-heading); font-weight: 400; font-size: 28px; letter-spacing: 0.02em; line-height: 1; }
 .cf-num, .rb-toast .id { font-size: 18px; }
-.r4-due, .r5-bags { white-space: nowrap; }
+.r4-due { white-space: nowrap; }
 .r4-due {
   background: hsl(0 0% 90%);
   color: #171717;
