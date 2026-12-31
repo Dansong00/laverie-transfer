@@ -80,6 +80,7 @@ test("Spanish stays on the board, batch detail, and profile after reload and a n
     await expect(signedOut.getByRole("heading", { name: /En este lote/ })).toBeVisible();
   } finally {
     await fresh.close();
+    await pool.query("delete from otp_verify_reservations where phone=$1", [phone]);
     await pool.query("delete from otp_codes where phone=$1", [phone]);
     await pool.query("delete from otp_requests where phone=$1", [phone]);
     await cleanTransfers(pool, staff, [ticket]);

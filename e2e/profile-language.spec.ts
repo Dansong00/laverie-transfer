@@ -44,6 +44,7 @@ test("staff can save Spanish, see it on first render, and restore it on a fresh 
     expect((await fresh.cookies()).find(cookie => cookie.name === "laverie_locale")?.value).toBe("es");
   } finally {
     await fresh.close();
+    await pool.query("delete from otp_verify_reservations where phone=$1", [phone]);
     await pool.query("delete from otp_codes where phone=$1", [phone]);
     await pool.query("delete from otp_requests where phone=$1", [phone]);
     await cleanTransfers(pool, staff, []);

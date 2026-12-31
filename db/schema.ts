@@ -131,6 +131,21 @@ export const otpFailures = pgTable("otp_failures", {
   failedAt: timestamp("failed_at", tz).notNull(),
 }, table => [index("otp_failures_phone_time_idx").on(table.phone, table.failedAt)]);
 
+export const otpVerifyReservations = pgTable("otp_verify_reservations", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  phone: text("phone").notNull(),
+  otpId: uuid("otp_id").notNull().references(() => otpCodes.id),
+  createdAt: timestamp("created_at", tz).notNull(),
+  expiresAt: timestamp("expires_at", tz).notNull(),
+  outcome: text("outcome"),
+}, table => [
+  index("otp_verify_reservations_phone_expires_idx").on(table.phone, table.expiresAt),
+  check(
+    "otp_verify_reservations_outcome_valid",
+    sql`${table.outcome} is null or ${table.outcome} in ('denied', 'approved', 'error')`,
+  ),
+]);
+
 export const otpTraffic = pgTable("otp_traffic", {
   action: text("action").primaryKey(),
   windowStart: timestamp("window_start", tz).notNull(),

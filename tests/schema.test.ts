@@ -49,6 +49,7 @@ test("migrations apply on an empty database and create the domain tables", async
     "otp_failures",
     "otp_requests",
     "otp_traffic",
+    "otp_verify_reservations",
     "sessions",
     "staff",
     "staff_preferences",
