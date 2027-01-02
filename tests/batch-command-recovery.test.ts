@@ -6,7 +6,9 @@ import {
 } from "../app/batch-pending";
 import {
   canAutoCheck,
+  clearBatchPendingOperations,
   finishPendingOperation,
+  pendingExpectedVersion,
   preparePendingSubmit,
   recoverScopedPending,
 } from "../app/batch-command-recovery";
@@ -418,6 +420,25 @@ test("a retry without an operation id is refused", () => {
       retry: true,
     }),
   ).toEqual({ ok: false, reason: "missing" });
+});
+
+test("clearing a batch drops leftover pending commands for that batch only", () => {
+  const storage = memoryStorage();
+  persistOutgoingChange(
+    storage,
+    pendingBatchPrefix("staff-1", "soho", "SOHO-B001") + "op-a",
+    JSON.stringify({ operationId: "op-a", kind: "runAction", action: "markReady", batchId: "SOHO-B001", expectedVersion: 4 }),
+  );
+  persistOutgoingChange(
+    storage,
+    pendingBatchPrefix("staff-1", "soho", "SOHO-B002") + "op-b",
+    JSON.stringify({ operationId: "op-b", kind: "runAction", action: "markReady", batchId: "SOHO-B002", expectedVersion: 2 }),
+  );
+  clearBatchPendingOperations(storage, "staff-1", "soho", "SOHO-B001");
+  expect(storage.getItem(pendingBatchPrefix("staff-1", "soho", "SOHO-B001") + "op-a")).toBeNull();
+  expect(storage.getItem(pendingBatchPrefix("staff-1", "soho", "SOHO-B002") + "op-b")).toContain("op-b");
+  expect(pendingExpectedVersion({ expectedVersion: 4 })).toBe(4);
+  expect(pendingExpectedVersion({ expectedVersion: "4" })).toBeNull();
 });
 
 test("expired pending operations are not recovered", () => {

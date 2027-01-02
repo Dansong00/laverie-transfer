@@ -201,3 +201,21 @@ export function preparePendingSubmit(input: {
 export function finishPendingOperation(storage: PendingStorage, key: string) {
   clearPendingOperation(storage, key);
 }
+
+export function pendingExpectedVersion(command: unknown) {
+  if (!command || typeof command !== "object" || Array.isArray(command)) return null;
+  const version = (command as { expectedVersion?: unknown }).expectedVersion;
+  return typeof version === "number" && Number.isInteger(version) ? version : null;
+}
+
+export function clearBatchPendingOperations(
+  storage: PendingStorage,
+  staffId: string,
+  origin: string,
+  batchId: string,
+  now?: number,
+) {
+  const recovered = recoverPendingOperations(storage, pendingBatchPrefix(staffId, origin, batchId), now);
+  for (const item of recovered.pending) clearPendingOperation(storage, item.key);
+  for (const key of recovered.corruptKeys) clearPendingOperation(storage, key);
+}

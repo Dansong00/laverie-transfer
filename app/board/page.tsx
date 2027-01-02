@@ -56,7 +56,7 @@ async function Board({ searchParams, locale }: PageProps<"/board"> & { locale: L
         <BoardChanges locale={locale} key={actor.staffId + store + (query.batch ?? "")} staffId={actor.staffId} store={store}
           batchId={query.batch} replayed={query.saved === "again"}>
           {query.batch ? (
-            <BatchDetail locale={locale} id={query.batch} store={store} admin={actor.role === "admin"} />
+            <BatchDetail locale={locale} id={query.batch} store={store} admin={actor.role === "admin"} staffId={actor.staffId} />
           ) : (
             <Sections locale={locale} store={store} staffId={actor.staffId} />
           )}
@@ -84,11 +84,12 @@ async function Sections({ store, staffId, locale }: { store: StoreId; staffId: s
     store={store} names={stores} locale={locale} updatedAt={updatedAt} />;
 }
 
-async function BatchDetail({ id, store, admin, locale }: {
+async function BatchDetail({ id, store, admin, locale, staffId }: {
   id: string;
   store: StoreId;
   admin: boolean;
   locale: Locale;
+  staffId: string;
 }) {
   const detail = await getBatch(id);
   if (!detail || ![detail.origin, detail.destination].includes(store)) notFound();
@@ -98,5 +99,5 @@ async function BatchDetail({ id, store, admin, locale }: {
       ? `/orders?store=${store}&batch=${encodeURIComponent(id)}`
       : `/board?store=${store}`);
   }
-  return <BatchDetailScreen locale={locale} store={store} admin={admin} initial={toBoardSnapshot(detail)} />;
+  return <BatchDetailScreen locale={locale} store={store} admin={admin} staffId={staffId} initial={toBoardSnapshot(detail)} />;
 }

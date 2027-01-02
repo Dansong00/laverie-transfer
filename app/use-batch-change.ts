@@ -12,6 +12,7 @@ import {
   preparePendingSubmit,
   recoverScopedPending,
 } from "./batch-command-recovery";
+import type { PendingCommand } from "./batch-pending";
 
 function browserStorage() {
   return openPendingStorage(() => window.localStorage);
@@ -49,11 +50,18 @@ export type BatchSubmitResult =
 
 export type BatchSubmitOptions = { operationId?: string; retry?: boolean; allowAlongside?: boolean };
 
+export type RecoveredPending = {
+  operationId: string;
+  command: PendingCommand;
+  signedOut: boolean;
+};
+
 export function useBatchChange(staffId: string, origin: StoreId, locale: Locale, batchId?: string) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [uncertain, setUncertain] = useState(false);
+  const [recoveredPending, setRecoveredPending] = useState<RecoveredPending | null>(null);
   const pending = useRef(false);
   const inflight = useRef(0);
 
@@ -128,15 +136,28 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
         if (response.status === 202) {
           setUncertain(true);
           setMessage(t(locale, "retryToFinish"));
+          setRecoveredPending({
+            operationId: submittedId,
+            command: prepared.command,
+            signedOut: false,
+          });
           return { ok: false, pending: true, operationId: submittedId };
         }
         if (response.status === 401) {
           if (storage && change && !statusOnly && !options?.retry) finishPendingOperation(storage, key);
           if (!stay) router.replace("/");
+          if (statusOnly || options?.retry) {
+            setRecoveredPending({
+              operationId: submittedId,
+              command: prepared.command,
+              signedOut: true,
+            });
+          }
           return { ok: false, operationId: submittedId, code: "BATCH_SIGN_IN_REQUIRED" };
         }
         const result = await response.json();
         if (storage) finishPendingOperation(storage, key);
+        setRecoveredPending(null);
         setUncertain(false);
         if (!response.ok || !result.result || typeof result.result.version !== "number") {
           setMessage(translateApiError(locale, result));
@@ -205,17 +226,28 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
         const operationId = recovered.key.slice(recovered.key.lastIndexOf(":") + 1);
         const stay = Boolean(batchId && batchId !== "new");
         void submit(undefined, true, stay, { operationId }).then((outcome) => {
-          if (!outcome.ok && (outcome.pending || !outcome.code)) {
-            return submit(undefined, false, stay, { operationId, retry: true });
+          if (outcome.ok) {
+            setRecoveredPending(null);
+            return outcome;
           }
+          setRecoveredPending({
+            operationId,
+            command: recovered.command,
+            signedOut: outcome.code === "BATCH_SIGN_IN_REQUIRED",
+          });
           return outcome;
         });
       } else {
         setMessage(t(locale, "previousUnconfirmed"));
+        setRecoveredPending({
+          operationId: recovered.key.slice(recovered.key.lastIndexOf(":") + 1),
+          command: recovered.command,
+          signedOut: false,
+        });
       }
     }, 0);
     return () => window.clearTimeout(recovery);
   }, [batchId, locale, origin, staffId, submit]);
 
-  return { busy, message, setMessage, uncertain, setUncertain, submit };
+  return { busy, message, setMessage, uncertain, setUncertain, submit, recoveredPending };
 }
