@@ -161,7 +161,7 @@ test("a second tab conflict rolls back, shows the banner, and waits for Review",
   const pool = createSafeTestPool();
   const other = await browser.newContext({ baseURL: "http://127.0.0.1:3000" });
   const ids: string[] = [];
-  const tickets = ["CF2-" + randomUUID(), "CF2-" + randomUUID(), "CF2-" + randomUUID()];
+  const tickets = ["TSOH201", "TSOH202", "TSOH203"];
   try {
     await signIn(context, pool, ids, "+12125550203");
     await signIn(other, pool, ids, "+12125550204");
@@ -246,7 +246,7 @@ test("an older delayed response does not overwrite a newer save", async ({ page,
 test("failed saves revert the row and Retry reuses the same operation", async ({ page, context }) => {
   const pool = createSafeTestPool();
   const ids: string[] = [];
-  const tickets = ["FL-" + randomUUID(), "FL-" + randomUUID(), "FL-" + randomUUID()];
+  const tickets = ["TSOH101", "TSOH102", "TSOH103"];
   try {
     await signIn(context, pool, ids, "+12125550206");
     const batchId = await seedReceivedBatch(context, pool, tickets);
@@ -270,6 +270,7 @@ test("failed saves revert the row and Retry reuses the same operation", async ({
     await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "processing");
     await expect(page.getByText(en.notSaved)).toBeVisible();
     await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+    await expect(page.locator(".dock-pin .btn")).toBeEnabled();
     await page.screenshot({ path: artifacts + "/row-failed-retry-390.png" });
     await page.unroute("**/api/batches**");
     await page.getByRole("button", { name: en.retrySave, exact: true }).click();
@@ -278,16 +279,24 @@ test("failed saves revert the row and Retry reuses the same operation", async ({
     expect(operationIds[1]).toBe(operationIds[0]);
 
     await startProcessing(page, tickets[1]);
+    await pool.query(
+      "update batch_orders set phase='ready_for_return' where batch_id=$1 and order_number=$2",
+      [batchId, tickets[1]],
+    );
+    await markReady(page, tickets[1], false);
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    await expect(page.getByText("Can't mark ready: this order is now Ready for return.")).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toHaveCount(0);
+    await page.screenshot({ path: artifacts + "/row-rejected-390.png" });
+
+    await startProcessing(page, tickets[2]);
     await page.route("**/api/batches", (route) => route.fulfill({
       status: 409,
       contentType: "application/json",
-      body: JSON.stringify({ error: "BATCH_ORDERS_CANNOT_MARK_READY", message: "Orders cannot move from processing: " + tickets[1] }),
+      body: JSON.stringify({ error: "BATCH_ORDERS_CANNOT_MARK_READY", message: "Orders cannot move from processing: " + tickets[2] }),
     }), { times: 1 });
-    await markReady(page, tickets[1], false);
-    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "processing");
-    await expect(page.getByText("Can't mark ready: this order is now Processing.")).toBeVisible();
+    await markReady(page, tickets[2], false);
     await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toHaveCount(0);
-    await page.screenshot({ path: artifacts + "/row-rejected-390.png" });
     const retryIds: string[] = [];
     page.on("request", (request) => {
       if (request.method() !== "POST" || new URL(request.url()).pathname !== "/api/batches") return;
@@ -296,8 +305,8 @@ test("failed saves revert the row and Retry reuses the same operation", async ({
         if (body.action === "markReady" && body.operationId) retryIds.push(body.operationId);
       } catch { /* Ignore unreadable posts. */ }
     });
-    await markReady(page, tickets[1]);
-    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    await markReady(page, tickets[2]);
+    await expect(page.locator(`[data-order="${tickets[2]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
     expect(retryIds.length).toBeGreaterThanOrEqual(1);
   } finally {
     await page.unroute("**/api/batches");
@@ -365,7 +374,7 @@ test("saving and confirmed row screenshots at 390px", async ({ page, context }) 
 test("queued rows stay on Saving until the earlier save finishes", async ({ page, context }) => {
   const pool = createSafeTestPool();
   const ids: string[] = [];
-  const tickets = ["QU-" + randomUUID(), "QU-" + randomUUID(), "QU-" + randomUUID()];
+  const tickets = ["TSOH501", "TSOH502", "TSOH503"];
   try {
     await signIn(context, pool, ids, "+12125550216");
     const batchId = await seedReceivedBatch(context, pool, tickets);
@@ -400,7 +409,7 @@ test("queued rows stay on Saving until the earlier save finishes", async ({ page
 test("a signed-out row offers Sign in again and no Retry", async ({ page, context }) => {
   const pool = createSafeTestPool();
   const ids: string[] = [];
-  const tickets = ["SO-" + randomUUID(), "SO-" + randomUUID(), "SO-" + randomUUID()];
+  const tickets = ["TSOH401", "TSOH402", "TSOH403"];
   try {
     await signIn(context, pool, ids, "+12125550217");
     const batchId = await seedReceivedBatch(context, pool, tickets);
@@ -426,7 +435,7 @@ test("a signed-out row offers Sign in again and no Retry", async ({ page, contex
 test("a cancelled batch shows the banner and keeps the dock locked", async ({ page, context }) => {
   const pool = createSafeTestPool();
   const ids: string[] = [];
-  const tickets = ["CA-" + randomUUID(), "CA-" + randomUUID(), "CA-" + randomUUID()];
+  const tickets = ["TSOH601", "TSOH602", "TSOH603"];
   try {
     await signIn(context, pool, ids, "+12125550218");
     const batchId = await seedReceivedBatch(context, pool, tickets);
@@ -440,6 +449,9 @@ test("a cancelled batch shows the banner and keeps the dock locked", async ({ pa
     }), { times: 1 });
     await markReady(page, tickets[0], false);
     await expect(page.getByText(en.boardBatchCancelled)).toBeVisible();
+    await expect(page.locator(".bd-head .badge")).toHaveText(en.boardCancelled);
+    await expect(page.locator(".batch-journey")).toHaveCount(0);
+    await expect(page.locator(".lock-line")).toHaveCount(0);
     await expect(page.getByRole("link", { name: en.boardBackToBoard, exact: true })).toBeVisible();
     await expect(page.locator(".dock-pin .btn")).toBeDisabled();
     await page.screenshot({ path: artifacts + "/batch-cancelled-390.png" });

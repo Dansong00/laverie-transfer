@@ -266,6 +266,12 @@ test("an earlier success arriving after a later conflict leaves the conflict unt
   expect(reviewed.conflict).toBe(false);
 });
 
+test("a cancelled batch keeps the dock locked", () => {
+  const cancelled = batchDetailReducer(initialBatchDetailState(snapshot()), { type: "saveCancelled" });
+  expect(cancelled.cancelled).toBe(true);
+  expect(cancelled.dockLocked).toBe(true);
+});
+
 test("a business-rule rejection restores the real status and keeps no retry operation", () => {
   const started = batchDetailReducer(initialBatchDetailState(snapshot()), {
     type: "saveStarted",

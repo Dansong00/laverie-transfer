@@ -216,5 +216,5 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
     return () => window.clearTimeout(recovery);
   }, [batchId, locale, origin, staffId, submit]);
 
-  return { busy, message, setMessage, uncertain, submit };
+  return { busy, message, setMessage, uncertain, setUncertain, submit };
 }

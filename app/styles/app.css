@@ -108,9 +108,14 @@ a.order-row, button.order-row { grid-template-columns: auto minmax(0,1fr) max-co
 }
 .conflict-banner p {
   margin: 0;
+  min-width: 0;
   color: #171717;
   font-size: 15px;
   font-weight: 600;
+}
+.conflict-banner .conflict-review {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .history-card .handoff-step { grid-column: 2 / -1; min-width: 0; }
 .handoff-step summary { cursor: pointer; }

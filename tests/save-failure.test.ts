@@ -40,6 +40,20 @@ test("unknown outcomes stay retryable and business-rule codes do not", () => {
   expect(classifySaveFailure({ ok: false, code: "BATCH_ORDERS_CANNOT_MARK_READY" })).toBe("rejected");
 });
 
+test("row rejection copy uses the latest status of that order", () => {
+  const mixed = {
+    ...snapshot,
+    orders: [
+      { ...snapshot.orders[0], orderNumber: "A", phase: "processing" },
+      { ...snapshot.orders[0], membershipId: "B", orderNumber: "B", phase: "ready_for_return" },
+    ],
+  };
+  expect(rowRejectionReason("en", "BATCH_ORDERS_CANNOT_MARK_READY", mixed, "B", "East Village"))
+    .toBe("Can't mark ready: this order is now Ready for return.");
+  expect(rowRejectionReason("en", "BATCH_ORDERS_CANNOT_MARK_READY", mixed, "A", "East Village"))
+    .toBe("Can't mark ready: this order is now Processing.");
+});
+
 test("row rejection copy uses the latest status and receiving store", () => {
   expect(rowRejectionReason("en", "BATCH_ORDERS_CANNOT_MARK_READY", snapshot, "A", "East Village"))
     .toBe("Can't mark ready: this order is now Ready for return.");

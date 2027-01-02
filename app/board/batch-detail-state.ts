@@ -99,7 +99,7 @@ function newerRow(state: BatchDetailState, orderNumbers: string[], seq: number) 
 
 function lockAfter(state: BatchDetailState, extra: Partial<BatchDetailState> = {}): boolean {
   const next = { ...state, ...extra };
-  return next.conflict || next.cancelled || Object.values(next.rows).some((row) => row.status === "signedOut");
+  return next.conflict || next.cancelled;
 }
 
 export function batchDetailReducer(state: BatchDetailState, event: BatchDetailEvent): BatchDetailState {
@@ -231,7 +231,7 @@ export function batchDetailReducer(state: BatchDetailState, event: BatchDetailEv
         ...state,
         snapshot: { ...rollbackOrders(state, event.orderNumbers), version: state.confirmed.version },
         rows,
-        dockLocked: true,
+        dockLocked: lockAfter(state, { rows }),
       };
     }
     case "saveConflict": {

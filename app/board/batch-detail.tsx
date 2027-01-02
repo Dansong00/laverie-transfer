@@ -119,6 +119,7 @@ export function BatchDetail({
     }
     if (kind === "auth") {
       parent.setMessage("");
+      parent.setUncertain(false);
       rollbackUnsent();
       dispatch({ type: "saveSignedOut", seq: item.seq, orderNumbers: item.orderNumbers });
       haltRef.current = true;
@@ -126,6 +127,7 @@ export function BatchDetail({
     }
     if (kind === "rejected" && !outcome.ok) {
       parent.setMessage("");
+      parent.setUncertain(false);
       const latest = outcome.snapshot ?? (await loadBoardBatch(stateRef.current.snapshot.id)) ?? stateRef.current.confirmed;
       confirmedVersionRef.current = latest.version;
       const reasons = Object.fromEntries(
@@ -143,6 +145,7 @@ export function BatchDetail({
       });
       return kind;
     }
+    parent.setUncertain(false);
     rollbackUnsent();
     dispatch({
       type: "saveFailed",
@@ -286,10 +289,9 @@ export function BatchDetail({
     startTransition(() => router.refresh());
   }, [parent.uncertain, router]);
 
-  const rowBusy = Object.values(state.rows).some((row) => row.status === "saving" || row.status === "signedOut");
   const value = {
     ...parent,
-    dockLocked: state.dockLocked || state.conflict || state.cancelled || rowBusy,
+    dockLocked: state.dockLocked || state.conflict || state.cancelled,
     detail: state,
     runCommand,
     retryRow,
@@ -318,7 +320,8 @@ export function BatchDetail({
   const section = snapshot.section;
   const canCheck = atDestination && !!section && section !== "returning" && section !== "recently_returned";
   const destinationName = stores[destination];
-  const chipPhase = snapshot.displayPhase ?? section;
+  const cancelled = state.cancelled || Boolean(snapshot.cancelledAt);
+  const chipPhase = cancelled ? null : snapshot.displayPhase ?? section;
   const listed = snapshot.orders.map((order) => ({
     number: order.orderNumber,
     name: displayCustomerName({
@@ -370,14 +373,14 @@ export function BatchDetail({
       <div className="bd-head">
         <h1 className="flow-title">{snapshot.id}</h1>
         {chipPhase && <span className={`badge badge-${chipPhase === "ready_for_return" ? "ready" : String(chipPhase).replaceAll("_", "-")}`}>{phaseLabel(locale, chipPhase)}</span>}
-        {!chipPhase && <span className="badge">{t(locale, snapshot.cancelledAt ? "boardCancelled" : "boardNoRemaining")}</span>}
+        {!chipPhase && <span className="badge">{t(locale, cancelled ? "boardCancelled" : "boardNoRemaining")}</span>}
       </div>
       <p className="meta-line">
         <span className="route">{stores[origin]} <span className="arrow">→</span> {destinationName}</span>
         <span>{t(locale, snapshot.total === 1 ? "boardOneOrder" : "boardManyOrders", { count: snapshot.total })}</span>
       </p>
-      <BatchJourney trip={snapshot} locale={locale} />
-      {section && travel !== "sent" && <p className="lock-line">
+      {!cancelled && <BatchJourney trip={snapshot} locale={locale} />}
+      {!cancelled && section && travel !== "sent" && <p className="lock-line">
         <span className="lock-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>{t(locale, "batchLocked")}</span>
         <span className="lock-why">{t(locale, "batchLockedShort")}</span>
       </p>}
