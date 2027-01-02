@@ -143,8 +143,8 @@ export function batchDetailReducer(state: BatchDetailState, event: BatchDetailEv
         confirmed: event.snapshot,
         rows,
         tinted: [...new Set([...state.tinted.filter((id) => !event.orderNumbers.includes(id)), ...event.orderNumbers])],
-        conflict: false,
-        dockLocked: false,
+        conflict: state.conflict,
+        dockLocked: state.conflict,
         toast: SHOW_BOARD_SAVED_TOAST ? (event.replayed ? "again" : "saved") : null,
       };
     }
