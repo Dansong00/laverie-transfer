@@ -115,7 +115,7 @@ test("two staff see departures across phones, with independent section preferenc
       { times: 1 },
     );
     await confirmAction(other, t("en", "boardMarkRemainingReady", { count: 3 }));
-    await expect(other.getByText(en.alreadySaved, { exact: true })).toBeVisible();
+    await expect(other.getByText(en.alreadySaved, { exact: true })).toHaveCount(0);
     await expect(other.locator(".bd-head .badge")).toHaveText(en.phaseReady);
     await expect(other.getByText(t("en", "boardReadyCount", { count: 4, total: 4 }))).toBeVisible();
     const ticket = tickets[1];

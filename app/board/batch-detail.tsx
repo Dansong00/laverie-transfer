@@ -14,21 +14,28 @@ import { commandOrderNumbers, historyByOrderNumber, type BoardSnapshot } from ".
 import { HistoryTimeline, OrderHistory, latestEvent } from "../ui/history-timeline";
 import { OrderSheet } from "../ui/order-sheet";
 import { BackButton } from "../ui/back-button";
-import { Toast } from "../ui/toast";
 import { BatchJourney } from "./batch-journey";
 import { TravelCorrection, StoreButton, useBoardChanges, BoardChangesOverride } from "./store-actions";
 import {
   batchDetailReducer,
   initialBatchDetailState,
   reviewTint,
-  SHOW_BOARD_SAVED_TOAST,
+  withExpectedVersion,
 } from "./batch-detail-state";
+import { classifySaveFailure, rowRejectionReason } from "./save-failure";
 import { loadBoardBatch } from "./actions";
 import type { BatchSubmitResult } from "../use-batch-change";
 
 function asStore(value: string): StoreId {
   return value === "east_village" ? "east_village" : "soho";
 }
+
+type QueuedSave = {
+  seq: number;
+  command: BatchChange;
+  operationId: string;
+  orderNumbers: string[];
+};
 
 export function BatchDetail({
   locale,
@@ -48,6 +55,10 @@ export function BatchDetail({
   const [orderHistoryOpen, setOrderHistoryOpen] = useState<Record<string, boolean>>({});
   const stateRef = useRef(state);
   const seqRef = useRef(0);
+  const queueRef = useRef<QueuedSave[]>([]);
+  const drainingRef = useRef(false);
+  const haltRef = useRef(false);
+  const confirmedVersionRef = useRef(initial.version);
 
   useEffect(() => {
     stateRef.current = state;
@@ -55,6 +66,7 @@ export function BatchDetail({
 
   useEffect(() => {
     dispatch({ type: "hydrate", snapshot: initial });
+    if (initial.version >= confirmedVersionRef.current) confirmedVersionRef.current = initial.version;
   }, [initial]);
 
   useEffect(() => {
@@ -63,68 +75,179 @@ export function BatchDetail({
     return () => window.clearTimeout(timer);
   }, [state.tinted]);
 
-  async function finish(command: BatchChange, seq: number, orderNumbers: string[], outcome: BatchSubmitResult) {
+  function queuedOrderNumbers() {
+    return queueRef.current.flatMap((item) => item.orderNumbers);
+  }
+
+  function rollbackUnsent() {
+    const orderNumbers = queuedOrderNumbers();
+    queueRef.current = [];
+    if (orderNumbers.length) dispatch({ type: "rollbackQueued", orderNumbers });
+  }
+
+  async function applyOutcome(item: QueuedSave, outcome: BatchSubmitResult) {
     if (outcome.ok && outcome.snapshot) {
+      confirmedVersionRef.current = outcome.snapshot.version;
       dispatch({
         type: "saveSucceeded",
-        seq,
+        seq: item.seq,
         snapshot: outcome.snapshot,
         replayed: outcome.replayed,
-        orderNumbers,
+        orderNumbers: item.orderNumbers,
       });
-      return outcome;
+      if (outcome.snapshot.section === "planned") {
+        router.replace(store === asStore(outcome.snapshot.origin)
+          ? `/orders?store=${store}&batch=${encodeURIComponent(outcome.snapshot.id)}`
+          : `/board?store=${store}`);
+      }
+      return "ok" as const;
     }
-    if (!outcome.ok && outcome.code === "BATCH_VERSION_CONFLICT") {
+    const kind = classifySaveFailure(outcome);
+    if (kind === "conflict") {
       parent.setMessage("");
-      dispatch({ type: "saveConflict", seq, orderNumbers });
-      return outcome;
+      rollbackUnsent();
+      dispatch({ type: "saveConflict", seq: item.seq, orderNumbers: item.orderNumbers });
+      haltRef.current = true;
+      return kind;
     }
-    if (!outcome.ok && !outcome.pending) {
+    if (kind === "cancelled") {
+      parent.setMessage("");
+      rollbackUnsent();
+      dispatch({ type: "saveCancelled" });
+      haltRef.current = true;
+      return kind;
+    }
+    if (kind === "auth") {
+      parent.setMessage("");
+      rollbackUnsent();
+      dispatch({ type: "saveSignedOut", seq: item.seq, orderNumbers: item.orderNumbers });
+      haltRef.current = true;
+      return kind;
+    }
+    if (kind === "rejected" && !outcome.ok) {
+      parent.setMessage("");
+      const latest = outcome.snapshot ?? (await loadBoardBatch(stateRef.current.snapshot.id)) ?? stateRef.current.confirmed;
+      confirmedVersionRef.current = latest.version;
+      const reasons = Object.fromEntries(
+        item.orderNumbers.map((orderNumber) => [
+          orderNumber,
+          rowRejectionReason(locale, outcome.code, latest, orderNumber, stores[asStore(latest.destination)]),
+        ]),
+      );
       dispatch({
-        type: "saveFailed",
-        seq,
-        orderNumbers,
-        operationId: outcome.operationId ?? null,
-        command,
+        type: "saveRejected",
+        seq: item.seq,
+        orderNumbers: item.orderNumbers,
+        reasons,
+        snapshot: latest,
       });
+      return kind;
     }
-    return outcome;
+    rollbackUnsent();
+    dispatch({
+      type: "saveFailed",
+      seq: item.seq,
+      orderNumbers: item.orderNumbers,
+      operationId: (!outcome.ok && outcome.operationId) || item.operationId,
+      command: item.command,
+    });
+    haltRef.current = true;
+    return "unknown" as const;
+  }
+
+  async function drainQueue() {
+    if (drainingRef.current) return;
+    drainingRef.current = true;
+    try {
+      while (queueRef.current.length) {
+        if (haltRef.current || stateRef.current.conflict || stateRef.current.cancelled) {
+          rollbackUnsent();
+          break;
+        }
+        const item = queueRef.current[0];
+        const command = withExpectedVersion(item.command, confirmedVersionRef.current);
+        let outcome = await parent.submit(command, false, true, { operationId: item.operationId });
+        if (!outcome.ok && (outcome.pending || classifySaveFailure(outcome) === "unknown")) {
+          outcome = await parent.submit(undefined, true, true, {
+            operationId: item.operationId,
+            retry: true,
+          });
+          if (!outcome.ok && (outcome.pending || classifySaveFailure(outcome) === "unknown")) {
+            outcome = await parent.submit(undefined, false, true, {
+              operationId: item.operationId,
+              retry: true,
+            });
+          }
+        }
+        queueRef.current.shift();
+        const result = await applyOutcome(item, outcome);
+        if (result !== "ok" && result !== "rejected") break;
+      }
+    } finally {
+      drainingRef.current = false;
+    }
+  }
+
+  function enqueue(command: BatchChange, operationId: string, orderNumbers: string[]) {
+    const seq = ++seqRef.current;
+    dispatch({ type: "saveStarted", seq, command, orderNumbers, operationId });
+    queueRef.current.push({ seq, command, operationId, orderNumbers });
+    void drainQueue();
   }
 
   async function runCommand(command: BatchChange) {
+    if (haltRef.current || stateRef.current.conflict || stateRef.current.cancelled) {
+      return { ok: false as const };
+    }
     const orderNumbers = commandOrderNumbers(command);
     const targets = orderNumbers.length
       ? orderNumbers
       : stateRef.current.snapshot.orders.filter((order) => order.active).map((order) => order.orderNumber);
-    const seq = ++seqRef.current;
-    dispatch({ type: "saveStarted", seq, command, orderNumbers: targets });
-    const outcome = await parent.submit(command, false, true, { parallel: true });
-    if (outcome.ok && outcome.snapshot?.section === "planned") {
-      router.replace(store === asStore(outcome.snapshot.origin)
-        ? `/orders?store=${store}&batch=${encodeURIComponent(outcome.snapshot.id)}`
-        : `/board?store=${store}`);
-    }
-    return finish(command, seq, targets, outcome);
+    enqueue(command, crypto.randomUUID(), targets);
+    return { ok: true as const, version: stateRef.current.confirmed.version, batchId: stateRef.current.snapshot.id, replayed: false, sent: false, cancelled: false };
   }
 
   async function retryRow(orderNumber: string) {
     const row = stateRef.current.rows[orderNumber];
-    if (!row?.command) return;
-    const seq = ++seqRef.current;
+    if (!row?.command || !row.operationId || row.status !== "failed") return;
+    haltRef.current = false;
     const named = commandOrderNumbers(row.command);
     const orderNumbers = named.length
       ? named
       : stateRef.current.snapshot.orders.filter((order) => order.active).map((order) => order.orderNumber);
-    dispatch({ type: "saveStarted", seq, command: row.command, orderNumbers });
-    const outcome = row.operationId
-      ? await parent.submit(row.command, false, true, { parallel: true, operationId: row.operationId })
-      : await parent.submit(undefined, false, true, { parallel: true });
-    await finish(row.command, seq, orderNumbers, outcome);
+    const seq = ++seqRef.current;
+    dispatch({ type: "saveStarted", seq, command: row.command, orderNumbers, operationId: row.operationId });
+    queueRef.current.push({ seq, command: row.command, operationId: row.operationId, orderNumbers });
+    drainingRef.current = true;
+    try {
+      const item = queueRef.current[0];
+      let outcome = await parent.submit(row.command, false, true, {
+        operationId: row.operationId,
+        retry: true,
+      });
+      if (!outcome.ok && (outcome.pending || classifySaveFailure(outcome) === "unknown")) {
+        outcome = await parent.submit(undefined, true, true, {
+          operationId: row.operationId,
+          retry: true,
+        });
+        if (!outcome.ok && (outcome.pending || classifySaveFailure(outcome) === "unknown")) {
+          outcome = await parent.submit(undefined, false, true, {
+            operationId: row.operationId,
+            retry: true,
+          });
+        }
+      }
+      queueRef.current.shift();
+      await applyOutcome(item, outcome);
+    } finally {
+      drainingRef.current = false;
+    }
   }
 
   async function recoverPending() {
-    const outcome = await parent.submit(undefined, false, true, { parallel: true });
+    const outcome = await parent.submit(undefined, false, true);
     if (outcome.ok && outcome.snapshot) {
+      confirmedVersionRef.current = outcome.snapshot.version;
       dispatch({
         type: "reviewed",
         snapshot: outcome.snapshot,
@@ -141,12 +264,32 @@ export function BatchDetail({
       return;
     }
     parent.setMessage("");
+    haltRef.current = Boolean(latest.cancelledAt);
+    queueRef.current = [];
+    confirmedVersionRef.current = latest.version;
     dispatch({ type: "reviewed", snapshot: latest, tinted: reviewTint(stateRef.current.confirmed, latest) });
   }
 
+  function signInAgain() {
+    const next = `/board?store=${store}&batch=${encodeURIComponent(state.snapshot.id)}`;
+    router.replace("/?next=" + encodeURIComponent(next));
+  }
+
+  const recoveredRef = useRef(false);
+  useEffect(() => {
+    if (parent.uncertain) {
+      recoveredRef.current = true;
+      return;
+    }
+    if (!recoveredRef.current) return;
+    recoveredRef.current = false;
+    startTransition(() => router.refresh());
+  }, [parent.uncertain, router]);
+
+  const rowBusy = Object.values(state.rows).some((row) => row.status === "saving" || row.status === "signedOut");
   const value = {
     ...parent,
-    dockLocked: state.dockLocked || Object.values(state.rows).some((row) => row.status === "saving"),
+    dockLocked: state.dockLocked || state.conflict || state.cancelled || rowBusy,
     detail: state,
     runCommand,
     retryRow,
@@ -202,9 +345,10 @@ export function BatchDetail({
   const firstReady = snapshot.orders.find((order) => order.phase === "ready_for_return")?.orderNumber;
   const history = snapshot.history;
   const historyByOrder = useMemo(() => historyByOrderNumber(history), [history]);
+  const rowAlert = Object.values(state.rows).some((row) => row.status === "failed" || row.status === "rejected" || row.status === "signedOut");
 
   return <BoardChangesOverride value={value}>
-    {!state.conflict && (parent.message || parent.uncertain) && <div className="banner banner-warn" role="alert">
+    {!state.conflict && !state.cancelled && !rowAlert && (parent.message || parent.uncertain) && <div className="banner banner-warn" role="alert">
       <p>{parent.message}</p>
       {parent.uncertain
         ? <button className="btn btn-outline" disabled={parent.busy} onClick={() => void recoverPending()}>{t(locale, "checkPending")}</button>
@@ -212,7 +356,11 @@ export function BatchDetail({
     </div>}
     <div className="store-band" />
     <div className={`e2e-body${dock || hint ? " has-dock" : ""}`}>
-      {state.conflict && <div className="conflict-banner" role="alert">
+      {state.cancelled && <div className="conflict-banner" role="alert">
+        <p>{t(locale, "boardBatchCancelled")}</p>
+        <Link className="conflict-review" href={"/board?store=" + store}>{t(locale, "boardBackToBoard")}</Link>
+      </div>}
+      {state.conflict && !state.cancelled && <div className="conflict-banner" role="alert">
         <p>{t(locale, "boardSomeoneElseChanged")}</p>
         <button type="button" className="conflict-review" onClick={() => void reviewConflict()}>{t(locale, "boardReviewConflict")}</button>
       </div>}
@@ -255,10 +403,12 @@ export function BatchDetail({
             ready={snapshot.ready} total={snapshot.total}
             latest={event ? { who: event.who, verb: event.verb, store: event.store } : undefined} latestTime={event?.time}
             saveStatus={row?.status ?? "idle"}
+            rejectReason={row?.reason ?? undefined}
             tinted={state.tinted.includes(order.orderNumber)}
             historyOpen={Boolean(orderHistoryOpen[order.orderNumber])}
             onHistoryToggle={open => setOrderHistoryOpen(current => ({ ...current, [order.orderNumber]: open }))}
             onRetry={() => void retryRow(order.orderNumber)}
+            onSignInAgain={signInAgain}
             advance={editable && (phase === "received" || phase === "processing") ? { ...command, action, orderKeys: [orderKey] } : undefined}
             back={editable && (phase === "processing" || phase === "ready_for_return") ? { ...correction, kind: "stepBackOrder", store, orderKey } : undefined}>
             <OrderHistory locale={locale} phase={phase} origin={origin} destination={snapshot.destination}
@@ -289,8 +439,5 @@ export function BatchDetail({
         {hint && <p className="btn-hint">{hint}</p>}
       </div>}
     </div>
-    {SHOW_BOARD_SAVED_TOAST && state.toast && parent.message === "" && !parent.uncertain
-      ? <Toast message={state.toast === "again" ? t(locale, "alreadySaved") : t(locale, "saved")} />
-      : null}
   </BoardChangesOverride>;
 }

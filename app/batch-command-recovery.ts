@@ -7,7 +7,6 @@ import {
   pendingOperationSlot,
   pendingStorePrefix,
   persistOutgoingChange,
-  readPendingOperation,
   recoverPendingOperations,
   type PendingCommand,
   type PendingStorage,
@@ -28,7 +27,18 @@ function commandBatchId(change?: BatchChange, fallback?: string) {
   return fallback;
 }
 
-export function recoverScopedPending(input: {
+function pendingSlot(change: BatchChange | undefined, batchId: string | undefined) {
+  const named = commandBatchId(change, batchId);
+  if (named) return named;
+  if (change?.kind === "createBatch" || batchId === "new" || !batchId) return "new";
+  return batchId;
+}
+
+function sortPending<T extends { key: string }>(pending: T[]) {
+  return [...pending].sort((left, right) => left.key.localeCompare(right.key));
+}
+
+function selectPendingOperation(input: {
   storage: PendingStorage;
   staffId: string;
   origin: string;
@@ -43,12 +53,13 @@ export function recoverScopedPending(input: {
   const scopedPrefix =
     input.batchId === "new" || !input.batchId ? storePrefix : pendingBatchPrefix(input.staffId, input.origin, input.batchId);
   const recovered = recoverPendingOperations(input.storage, scopedPrefix, input.now);
-  const pending =
+  const pending = sortPending(
     input.batchId === "new"
       ? recovered.pending.filter(
           (item) => pendingOperationSlot(item.key, storePrefix) === "new" || canAutoCheck(item.command),
         )
-      : recovered.pending;
+      : recovered.pending,
+  );
   const next = pending[0];
   if (!next) return recovered.corruptKeys.length ? { status: "corrupt" } : { status: "none" };
   return {
@@ -60,36 +71,30 @@ export function recoverScopedPending(input: {
   };
 }
 
-function readOutstandingOperation(
+export function recoverScopedPending(input: {
+  storage: PendingStorage;
+  staffId: string;
+  origin: string;
+  batchId?: string;
+  now?: number;
+}) {
+  return selectPendingOperation(input);
+}
+
+function readPendingByOperationId(
   storage: PendingStorage,
   staffId: string,
   origin: StoreId,
-  batchId: string | undefined,
-  change: BatchChange | undefined,
-  storePrefix: string,
-  scopedPrefix: string,
+  slot: string,
+  operationId: string,
   now?: number,
 ) {
-  const slot = change
-    ? commandBatchId(change, batchId) ?? (change.kind === "createBatch" ? "new" : undefined)
-    : undefined;
-  if (slot) return { slot, outstanding: readPendingOperation(storage, pendingBatchPrefix(staffId, origin, slot), now) };
-  if (batchId && batchId !== "new") {
-    return { slot: batchId, outstanding: readPendingOperation(storage, pendingBatchPrefix(staffId, origin, batchId), now) };
-  }
-  if (batchId === "new") {
-    const created = readPendingOperation(storage, pendingBatchPrefix(staffId, origin, "new"), now);
-    if (created.status !== "missing") return { slot: "new", outstanding: created };
-    const recovered = recoverPendingOperations(storage, storePrefix, now).pending.find((item) => canAutoCheck(item.command));
-    if (recovered) {
-      return {
-        slot: pendingOperationSlot(recovered.key, storePrefix) ?? "new",
-        outstanding: { status: "ok" as const, key: recovered.key, raw: recovered.raw, command: recovered.command },
-      };
-    }
-    return { slot: "new", outstanding: created };
-  }
-  return { slot, outstanding: readPendingOperation(storage, scopedPrefix, now) };
+  const key = pendingBatchPrefix(staffId, origin, slot) + operationId;
+  const recovered = recoverPendingOperations(storage, pendingBatchPrefix(staffId, origin, slot), now);
+  if (recovered.corruptKeys.includes(key)) return { status: "corrupt" as const, key };
+  const match = recovered.pending.find((item) => item.key === key);
+  if (!match) return { status: "missing" as const, key };
+  return { status: "ok" as const, key: match.key, raw: match.raw, command: match.command };
 }
 
 export function preparePendingSubmit(input: {
@@ -100,7 +105,7 @@ export function preparePendingSubmit(input: {
   change?: BatchChange;
   checkOnly?: boolean;
   operationId: string;
-  parallel?: boolean;
+  retry?: boolean;
   now?: number;
 }):
   | { ok: false; reason: "storage" | "corrupt" | "outstanding" | "missing" }
@@ -113,39 +118,64 @@ export function preparePendingSubmit(input: {
       checkOnly: boolean;
     } {
   if (!input.storage) return { ok: false, reason: "storage" };
+  if (!input.operationId) return { ok: false, reason: "missing" };
   const storePrefix = pendingStorePrefix(input.staffId, input.origin);
-  const scopedPrefix = input.batchId ? pendingBatchPrefix(input.staffId, input.origin, input.batchId) : storePrefix;
   migrateLegacyPendingOperations(input.storage, storePrefix, input.now);
-  const { slot, outstanding } = readOutstandingOperation(
-    input.storage,
-    input.staffId,
-    input.origin,
-    input.batchId,
-    input.change,
-    storePrefix,
-    scopedPrefix,
-    input.now,
-  );
-  if (outstanding.status === "corrupt") return { ok: false, reason: "corrupt" };
-  if (input.change && outstanding.status === "ok" && !input.parallel) return { ok: false, reason: "outstanding" };
-  const writePrefix = pendingBatchPrefix(input.staffId, input.origin, slot ?? "new");
-  const reuseOutstanding = outstanding.status === "ok" && (!input.change || !input.parallel);
-  const key = reuseOutstanding ? outstanding.key : writePrefix + input.operationId;
-  const operationPrefix = reuseOutstanding ? key.slice(0, key.lastIndexOf(":") + 1) : writePrefix;
-  const body = input.change
-    ? JSON.stringify({ operationId: key.slice(operationPrefix.length), ...input.change })
-    : outstanding.status === "ok"
-      ? outstanding.raw
-      : input.storage.getItem(key);
-  if (!body) return { ok: false, reason: "missing" };
+  const slot = pendingSlot(input.change, input.batchId);
+  const writePrefix = pendingBatchPrefix(input.staffId, input.origin, slot);
+  const selected = selectPendingOperation({
+    storage: input.storage,
+    staffId: input.staffId,
+    origin: input.origin,
+    batchId: input.batchId ?? slot,
+    now: input.now,
+  });
+  if (selected.status === "corrupt") return { ok: false, reason: "corrupt" };
+
+  if (input.retry) {
+    const targeted = readPendingByOperationId(
+      input.storage,
+      input.staffId,
+      input.origin,
+      slot,
+      input.operationId,
+      input.now,
+    );
+    if (targeted.status === "corrupt") return { ok: false, reason: "corrupt" };
+    if (targeted.status === "ok") {
+      return {
+        ok: true,
+        key: targeted.key,
+        body: targeted.raw,
+        command: targeted.command,
+        autoCheck: canAutoCheck(targeted.command),
+        checkOnly: Boolean(input.checkOnly),
+      };
+    }
+    if (!input.change) return { ok: false, reason: "missing" };
+  } else if (!input.change) {
+    if (selected.status !== "pending") return { ok: false, reason: "missing" };
+    return {
+      ok: true,
+      key: selected.key,
+      body: selected.raw,
+      command: selected.command,
+      autoCheck: selected.autoCheck,
+      checkOnly: Boolean(input.checkOnly),
+    };
+  } else if (selected.status === "pending") {
+    return { ok: false, reason: "outstanding" };
+  }
+
+  const key = writePrefix + input.operationId;
+  const body = JSON.stringify({ operationId: input.operationId, ...input.change });
   let command: { kind?: unknown };
   try {
     command = JSON.parse(body) as { kind?: unknown };
   } catch {
-    clearPendingOperation(input.storage, key);
     return { ok: false, reason: "corrupt" };
   }
-  if (input.change && !persistOutgoingChange(input.storage, key, body, input.now)) {
+  if (!persistOutgoingChange(input.storage, key, body, input.now)) {
     return { ok: false, reason: "storage" };
   }
   return {

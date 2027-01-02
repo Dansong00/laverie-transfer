@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 import {
   batchDetailReducer,
   initialBatchDetailState,
-  SHOW_BOARD_SAVED_TOAST,
 } from "../app/board/batch-detail-state";
 import type { BoardSnapshot } from "../transfer/board-snapshot";
 import { applyOptimisticCommand } from "../transfer/board-snapshot";
@@ -63,6 +62,7 @@ test("a save starts by switching the row chip and bumping the optimistic version
     seq: 1,
     command: markReadyA,
     orderNumbers: ["A"],
+    operationId: "op-1",
   });
   expect(started.snapshot.orders.find((item) => item.orderNumber === "A")?.phase).toBe("ready_for_return");
   expect(started.snapshot.ready).toBe(2);
@@ -76,6 +76,7 @@ test("a confirmed save applies the server snapshot and tints the changed row", (
     seq: 1,
     command: markReadyA,
     orderNumbers: ["A"],
+    operationId: "op-1",
   });
   const saved = batchDetailReducer(started, {
     type: "saveSucceeded",
@@ -91,7 +92,6 @@ test("a confirmed save applies the server snapshot and tints the changed row", (
   expect(saved.confirmed.version).toBe(5);
   expect(saved.rows.A.status).toBe("idle");
   expect(saved.tinted).toEqual(["A"]);
-  expect(saved.toast).toBe(SHOW_BOARD_SAVED_TOAST ? "saved" : null);
 });
 
 test("a failed save rolls the chip back and keeps a retry command", () => {
@@ -100,6 +100,7 @@ test("a failed save rolls the chip back and keeps a retry command", () => {
     seq: 1,
     command: markReadyA,
     orderNumbers: ["A"],
+    operationId: "op-1",
   });
   const failed = batchDetailReducer(started, {
     type: "saveFailed",
@@ -119,6 +120,7 @@ test("a version conflict restores the confirmed snapshot and locks the dock", ()
     seq: 1,
     command: markReadyA,
     orderNumbers: ["A"],
+    operationId: "op-1",
   });
   const conflict = batchDetailReducer(started, { type: "saveConflict", seq: 1, orderNumbers: ["A"] });
   expect(conflict.snapshot.orders.find((item) => item.orderNumber === "A")?.phase).toBe("processing");
@@ -132,6 +134,7 @@ test("a late success does not clear a newer conflict until Review", () => {
     seq: 1,
     command: markReadyA,
     orderNumbers: ["A"],
+    operationId: "op-1",
   });
   const secondCommand = { ...markReadyA, expectedVersion: 5, orderKeys: [{ storeId: "soho" as const, orderNumber: "B" }] };
   const second = batchDetailReducer(first, {
@@ -139,6 +142,7 @@ test("a late success does not clear a newer conflict until Review", () => {
     seq: 2,
     command: secondCommand,
     orderNumbers: ["B"],
+    operationId: "op-2",
   });
   const conflicted = batchDetailReducer(second, { type: "saveConflict", seq: 2, orderNumbers: ["B"] });
   expect(conflicted.conflict).toBe(true);
@@ -158,6 +162,7 @@ test("a late success does not clear a newer conflict until Review", () => {
   });
   expect(lateSuccess.conflict).toBe(true);
   expect(lateSuccess.dockLocked).toBe(true);
+  expect(lateSuccess.tinted).toEqual([]);
   expect(lateSuccess.confirmed.version).toBe(5);
   expect(lateSuccess.confirmed.orders.find((item) => item.orderNumber === "A")?.phase).toBe("ready_for_return");
 
@@ -181,6 +186,7 @@ test("an older success does not overwrite a newer confirmed snapshot", () => {
     seq: 1,
     command: markReadyA,
     orderNumbers: ["A"],
+    operationId: "op-1",
   });
   const secondCommand = { ...markReadyA, expectedVersion: 5, orderKeys: [{ storeId: "soho" as const, orderNumber: "B" }] };
   const second = batchDetailReducer(first, {
@@ -188,6 +194,7 @@ test("an older success does not overwrite a newer confirmed snapshot", () => {
     seq: 2,
     command: secondCommand,
     orderNumbers: ["B"],
+    operationId: "op-2",
   });
   const newer = snapshot({
     version: 6,
@@ -218,6 +225,67 @@ test("an older success does not overwrite a newer confirmed snapshot", () => {
   expect(afterFirst.confirmed.version).toBe(6);
   expect(afterFirst.snapshot.orders.find((item) => item.orderNumber === "B")?.phase).toBe("ready_for_return");
   expect(afterFirst.rows.A.status).toBe("idle");
+});
+
+test("an earlier success arriving after a later conflict leaves the conflict until Review", () => {
+  const first = batchDetailReducer(initialBatchDetailState(snapshot()), {
+    type: "saveStarted",
+    seq: 1,
+    command: markReadyA,
+    orderNumbers: ["A"],
+    operationId: "op-1",
+  });
+  const secondCommand = { ...markReadyA, expectedVersion: 5, orderKeys: [{ storeId: "soho" as const, orderNumber: "B" }] };
+  const second = batchDetailReducer(first, {
+    type: "saveStarted",
+    seq: 2,
+    command: secondCommand,
+    orderNumbers: ["B"],
+    operationId: "op-2",
+  });
+  const conflict = batchDetailReducer(second, { type: "saveConflict", seq: 2, orderNumbers: ["B"] });
+  const late = batchDetailReducer(conflict, {
+    type: "saveSucceeded",
+    seq: 1,
+    snapshot: snapshot({ version: 5, ready: 2, orders: [
+      order("A", "ready_for_return"),
+      order("B", "processing"),
+      order("C", "ready_for_return"),
+    ] }),
+    replayed: false,
+    orderNumbers: ["A"],
+  });
+  expect(late.conflict).toBe(true);
+  expect(late.dockLocked).toBe(true);
+  expect(late.tinted).toEqual([]);
+  const reviewed = batchDetailReducer(late, {
+    type: "reviewed",
+    snapshot: snapshot({ version: 5 }),
+    tinted: [],
+  });
+  expect(reviewed.conflict).toBe(false);
+});
+
+test("a business-rule rejection restores the real status and keeps no retry operation", () => {
+  const started = batchDetailReducer(initialBatchDetailState(snapshot()), {
+    type: "saveStarted",
+    seq: 1,
+    command: markReadyA,
+    orderNumbers: ["A"],
+    operationId: "op-1",
+  });
+  const rejected = batchDetailReducer(started, {
+    type: "saveRejected",
+    seq: 1,
+    orderNumbers: ["A"],
+    reasons: { A: "Can't mark ready: this order is now Ready for return." },
+    snapshot: snapshot({
+      version: 5,
+      orders: [order("A", "ready_for_return"), order("B", "processing"), order("C", "ready_for_return")],
+    }),
+  });
+  expect(rejected.snapshot.orders.find((item) => item.orderNumber === "A")?.phase).toBe("ready_for_return");
+  expect(rejected.rows.A).toMatchObject({ status: "rejected", operationId: null });
 });
 
 test("moving an order back from ready for return updates the optimistic chip", () => {

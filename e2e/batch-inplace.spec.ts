@@ -128,7 +128,7 @@ test("batch detail order saves stay in place at 390px", async ({ page, context }
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
     await expectStableBoard(page, scrollY);
-    await expect(page.getByText(en.saved, { exact: true })).toBeVisible();
+    await expect(page.getByText(en.saved, { exact: true })).toHaveCount(0);
   } finally {
     await cleanTransfers(pool, ids, tickets);
   }
@@ -179,6 +179,7 @@ test("a second tab conflict rolls back, shows the banner, and waits for Review",
     await otherPage.getByRole("button", { name: en.boardMarkReady, exact: true }).click();
     await otherPage.getByRole("dialog").getByRole("button", { name: en.boardMarkReady, exact: true }).click();
     await expect(otherPage.getByText(en.boardSomeoneElseChanged)).toBeVisible();
+    await expect(otherPage.locator(".ord-wrap.is-tinted")).toHaveCount(0);
     await expect(otherPage.getByRole("button", { name: en.boardReviewConflict, exact: true })).toBeVisible();
     await expect(otherPage.getByText("This batch changed, refresh.")).toHaveCount(0);
     await expect(otherPage.getByRole("button", { name: en.refreshBatch, exact: true })).toHaveCount(0);
@@ -226,10 +227,13 @@ test("an older delayed response does not overwrite a newer save", async ({ page,
       const row = await pool.query("select phase from batch_orders where batch_id=$1 and order_number=$2", [batchId, tickets[0]]);
       return row.rows[0]?.phase;
     }).toBe("ready_for_return");
-    await markReady(page, tickets[1]);
-    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    const second = markReady(page, tickets[1], false);
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-save", "saving");
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-save", "saving");
+    expect(seen).toBe(1);
     releaseFirst?.();
     await first;
+    await second;
     await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
     await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
     await expect(page.getByText(t("en", "boardReadyCount", { count: 2, total: 3 }))).toBeVisible();
@@ -259,7 +263,7 @@ test("failed saves revert the row and Retry reuses the same operation", async ({
       } catch { /* Ignore unreadable posts. */ }
     });
 
-    await page.route("**/api/batches", (route) => route.abort(), { times: 1 });
+    await page.route("**/api/batches**", (route) => route.abort());
     await page.locator("button.order-row").filter({ hasText: tickets[0] }).click();
     await page.getByRole("button", { name: en.boardMarkReady, exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: en.boardMarkReady, exact: true }).click();
@@ -267,6 +271,7 @@ test("failed saves revert the row and Retry reuses the same operation", async ({
     await expect(page.getByText(en.notSaved)).toBeVisible();
     await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
     await page.screenshot({ path: artifacts + "/row-failed-retry-390.png" });
+    await page.unroute("**/api/batches**");
     await page.getByRole("button", { name: en.retrySave, exact: true }).click();
     await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
     expect(operationIds.length).toBeGreaterThanOrEqual(2);
@@ -280,9 +285,20 @@ test("failed saves revert the row and Retry reuses the same operation", async ({
     }), { times: 1 });
     await markReady(page, tickets[1], false);
     await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "processing");
-    await expect(page.getByText(en.notSaved)).toBeVisible();
-    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.getByText("Can't mark ready: this order is now Processing.")).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toHaveCount(0);
+    await page.screenshot({ path: artifacts + "/row-rejected-390.png" });
+    const retryIds: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "POST" || new URL(request.url()).pathname !== "/api/batches") return;
+      try {
+        const body = request.postDataJSON() as { action?: string; operationId?: string };
+        if (body.action === "markReady" && body.operationId) retryIds.push(body.operationId);
+      } catch { /* Ignore unreadable posts. */ }
+    });
+    await markReady(page, tickets[1]);
     await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    expect(retryIds.length).toBeGreaterThanOrEqual(1);
   } finally {
     await page.unroute("**/api/batches");
     await cleanTransfers(pool, ids, tickets);
@@ -340,6 +356,136 @@ test("saving and confirmed row screenshots at 390px", async ({ page, context }) 
     release?.();
     await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveClass(/is-tinted/);
     await page.screenshot({ path: artifacts + "/row-confirmed-fade-390.png" });
+  } finally {
+    await page.unroute("**/api/batches");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("queued rows stay on Saving until the earlier save finishes", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["QU-" + randomUUID(), "QU-" + randomUUID(), "QU-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550216");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await startProcessing(page, tickets[1]);
+    await mkdir(artifacts, { recursive: true });
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/batches", async (route) => {
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    });
+    await markReady(page, tickets[0], false);
+    await markReady(page, tickets[1], false);
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-save", "saving");
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-save", "saving");
+    await expect(page.getByText(en.savingChanges)).toHaveCount(2);
+    await page.screenshot({ path: artifacts + "/queued-saving-390.png" });
+    release?.();
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-save", "idle");
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-save", "idle");
+  } finally {
+    await page.unroute("**/api/batches");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("a signed-out row offers Sign in again and no Retry", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["SO-" + randomUUID(), "SO-" + randomUUID(), "SO-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550217");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await mkdir(artifacts, { recursive: true });
+    await page.route("**/api/batches", (route) => route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "BATCH_SIGN_IN_REQUIRED" }),
+    }), { times: 1 });
+    await markReady(page, tickets[0], false);
+    await expect(page.getByText(en.boardSignedOut)).toBeVisible();
+    await expect(page.getByRole("button", { name: en.boardSignInAgain, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toHaveCount(0);
+    await page.screenshot({ path: artifacts + "/signed-out-390.png" });
+  } finally {
+    await page.unroute("**/api/batches");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("a cancelled batch shows the banner and keeps the dock locked", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["CA-" + randomUUID(), "CA-" + randomUUID(), "CA-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550218");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await mkdir(artifacts, { recursive: true });
+    await page.route("**/api/batches", (route) => route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "BATCH_CANCELLED" }),
+    }), { times: 1 });
+    await markReady(page, tickets[0], false);
+    await expect(page.getByText(en.boardBatchCancelled)).toBeVisible();
+    await expect(page.getByRole("link", { name: en.boardBackToBoard, exact: true })).toBeVisible();
+    await expect(page.locator(".dock-pin .btn")).toBeDisabled();
+    await page.screenshot({ path: artifacts + "/batch-cancelled-390.png" });
+  } finally {
+    await page.unroute("**/api/batches");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("a browser refresh recovers the outstanding command by its original operation", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["RF-" + randomUUID(), "RF-" + randomUUID(), "RF-" + randomUUID()];
+  try {
+    await signIn(context, pool, ids, "+12125550229");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    const operationIds: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "POST" || new URL(request.url()).pathname !== "/api/batches") return;
+      try {
+        const body = request.postDataJSON() as { action?: string; operationId?: string };
+        if (body.action === "markReady" && body.operationId) operationIds.push(body.operationId);
+      } catch { /* Ignore unreadable posts. */ }
+    });
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/batches", async (route) => {
+      await held;
+      await route.abort().catch(() => undefined);
+    });
+    await markReady(page, tickets[0], false);
+    await expect.poll(() => operationIds.length).toBe(1);
+    await page.unroute("**/api/batches");
+    release?.();
+    await page.reload();
+    await expect(page.locator("h1.flow-title")).toHaveText(batchId);
+    await expect.poll(async () => {
+      const row = await pool.query("select phase from batch_orders where batch_id=$1 and order_number=$2", [batchId, tickets[0]]);
+      return row.rows[0]?.phase;
+    }).toBe("ready_for_return");
+    expect(operationIds[0]).toBeTruthy();
+    expect(operationIds.every((id) => id === operationIds[0])).toBe(true);
   } finally {
     await page.unroute("**/api/batches");
     await cleanTransfers(pool, ids, tickets);

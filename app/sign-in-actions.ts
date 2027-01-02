@@ -5,7 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect, RedirectType, unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 import { t, localeCookie } from "../i18n";
-import { boardCookie, boardHome } from "../staff/board-home";
+import { boardCookie, boardHome, safeBoardReturn } from "../staff/board-home";
 import { signInClientIp } from "../staff/client-ip";
 import { updateStaffLocale } from "../staff/preferences";
 import { BatchError } from "../transfer/commands";
@@ -25,7 +25,7 @@ export async function requestCode(phone: string) {
   }
 }
 
-export async function verifyCode(phone: string, code: string) {
+export async function verifyCode(phone: string, code: string, next?: string) {
   try {
     const result = await verifySignInCode(phone, code, signInClientIp(await headers()));
     if (!result) return t("en", "signInInvalidCode");
@@ -33,7 +33,7 @@ export async function verifyCode(phone: string, code: string) {
     const options = { httpOnly: true, secure: true, sameSite: "lax", path: "/", expires: result.expiresAt } as const;
     jar.set(sessionCookie, result.token, options);
     jar.set(localeCookie, result.locale, options);
-    redirect(boardHome(jar.get(boardCookie)?.value), RedirectType.replace);
+    redirect(safeBoardReturn(next) ?? boardHome(jar.get(boardCookie)?.value), RedirectType.replace);
   } catch (error) {
     unstable_rethrow(error);
     return t("en", "signInUnavailable");

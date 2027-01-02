@@ -21,8 +21,10 @@ type Props = {
   showReturnHint: boolean; ready: number; total: number;
   latest?: { who: string; verb: string; store: string }; latestTime?: string;
   advance?: StoreAction; back?: Omit<Extract<PhaseCorrection, { kind: "stepBackOrder" }>, "reason">; children: ReactNode;
-  saveStatus?: "idle" | "saving" | "failed"; tinted?: boolean;
+  saveStatus?: "idle" | "saving" | "failed" | "rejected" | "signedOut"; tinted?: boolean;
+  rejectReason?: string;
   historyOpen?: boolean; onHistoryToggle?: (open: boolean) => void; onRetry?: () => void;
+  onSignInAgain?: () => void;
 };
 
 function Dots() {
@@ -58,7 +60,7 @@ function useSwipeClose(onClose: () => void, enabled: boolean) {
   return { onPointerDown, onPointerUp, onPointerCancel };
 }
 
-export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, due, overdue, showReturnHint, ready, total, latest, latestTime, advance, back, children, saveStatus = "idle", tinted = false, onRetry }: Props) {
+export function OrderSheet({ locale, number, name, batch, origin, destination, phase, detergent, due, overdue, showReturnHint, ready, total, latest, latestTime, advance, back, children, saveStatus = "idle", rejectReason, tinted = false, onRetry, onSignInAgain }: Props) {
   const [view, setView] = useState<"closed" | "order" | "advance" | "back">("closed");
   const [lockedAdvance, setLockedAdvance] = useState<StoreAction | null>(null);
   const [lockedBack, setLockedBack] = useState<Omit<Extract<PhaseCorrection, { kind: "stepBackOrder" }>, "reason"> | null>(null);
@@ -74,8 +76,8 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
       window.setTimeout(() => button?.focus({ preventScroll: true }), 0);
     }
   }, [view]);
-  const { runCommand, recoverPending, busy, uncertain, message, setMessage, dockLocked } = useBoardChanges();
-  const disabled = uncertain || dockLocked || saveStatus === "saving";
+  const { runCommand, recoverPending, busy, uncertain, message, setMessage, detail } = useBoardChanges();
+  const disabled = uncertain || Boolean(detail?.conflict || detail?.cancelled) || saveStatus === "saving" || saveStatus === "signedOut";
   const close = () => {
     setMenu(false);
     setLockedAdvance(null);
@@ -113,10 +115,13 @@ export function OrderSheet({ locale, number, name, batch, origin, destination, p
         {detergent && <span className="badge badge-hold">{t(locale, "personalDetergent")}</span>}
         {saveStatus === "saving" && <span className="row-saving">{t(locale, "savingChanges")}</span>}
         {saveStatus === "failed" && <span className="row-failed">{t(locale, "notSaved")}</span>}
+        {saveStatus === "signedOut" && <span className="row-failed">{t(locale, "boardSignedOut")}</span>}
       </span>
       <span className="chev" aria-hidden="true"><RowChevron /></span>
     </button>
     {saveStatus === "failed" && onRetry && <button type="button" className="row-retry" onClick={onRetry}>{t(locale, "retrySave")}</button>}
+    {saveStatus === "rejected" && rejectReason && <p className="row-reject">{rejectReason}</p>}
+    {saveStatus === "signedOut" && onSignInAgain && <button type="button" className="row-retry" onClick={onSignInAgain}>{t(locale, "boardSignInAgain")}</button>}
     {view === "order" && <Sheet open hideTitle hideCancel className="sheet-order" title={title} onClose={close} closeLabel={t(locale, "close")}>
       <header className="sheet-head" {...swipe}>
         <div className="sheet-grab" aria-hidden="true" />

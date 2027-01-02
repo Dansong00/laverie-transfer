@@ -219,13 +219,13 @@ test("an order sheet still closes while a change is uncertain", async ({ page, c
     await page.goto("/board?store=east_village&batch=" + encodeURIComponent(batch));
     await page.route("**/api/batches**", route => route.abort());
     await confirmAction(page, en.boardMarkBatchReceived);
-    await expect(page.getByText(en.retryToCheck)).toBeVisible();
+    await expect(page.getByText(en.notSaved)).toBeVisible();
     await page.locator("button.order-row").click();
     const sheet = page.getByRole("dialog");
     await expect(sheet.getByRole("button", { name: en.close, exact: true })).toBeEnabled();
     await sheet.getByRole("button", { name: en.close, exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: en.checkPending })).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
   } finally {
     await page.unroute("**/api/batches**").catch(() => undefined);
     await cleanTransfers(pool, staff, [ticket]);

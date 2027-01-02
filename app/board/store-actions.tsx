@@ -43,7 +43,7 @@ export function BoardChanges({ staffId, store, children, locale, batchId, replay
     locale,
     dockLocked: false,
     detail: null,
-    runCommand: (change, options) => changes.submit(change, false, Boolean(batchId), { parallel: Boolean(batchId), ...options }),
+    runCommand: (change, options) => changes.submit(change, false, Boolean(batchId), options),
     retryRow: async () => undefined,
     reviewConflict: async () => undefined,
     recoverPending: () => changes.submit(undefined, false, Boolean(batchId)),

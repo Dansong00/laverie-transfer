@@ -11,3 +11,8 @@ export function boardStore(value: string | undefined): StoreId {
 export function boardHome(value: string | undefined) {
   return `/board?store=${boardStore(value)}`;
 }
+
+export function safeBoardReturn(value: string | undefined) {
+  if (!value) return null;
+  return /^\/board\?store=(soho|east_village)&batch=[A-Za-z0-9-]+$/.test(value) ? value : null;
+}
