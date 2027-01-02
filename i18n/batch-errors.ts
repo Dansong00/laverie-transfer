@@ -227,6 +227,10 @@ export const batchErrors = {
     es: "Envía el cambio del lote en formato JSON.",
   },
   BATCH_INVALID_JSON: { en: "Invalid JSON.", es: "El formato JSON no es válido." },
+  BATCH_BODY_TOO_LARGE: {
+    en: "This batch change is too large. Split the change or shorten the reasons.",
+    es: "Este cambio de lote es demasiado grande. Divide el cambio o acorta los motivos.",
+  },
   BATCH_UNAVAILABLE: {
     en: "Batch planning is unavailable.",
     es: "La planificación de lotes no está disponible.",

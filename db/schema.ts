@@ -140,6 +140,8 @@ export const otpVerifyReservations = pgTable("otp_verify_reservations", {
   outcome: text("outcome"),
 }, table => [
   index("otp_verify_reservations_phone_expires_idx").on(table.phone, table.expiresAt),
+  index("otp_verify_reservations_expires_at_idx").on(table.expiresAt),
+  index("otp_verify_reservations_outcome_created_idx").on(table.outcome, table.createdAt),
   check(
     "otp_verify_reservations_outcome_valid",
     sql`${table.outcome} is null or ${table.outcome} in ('denied', 'approved', 'error')`,

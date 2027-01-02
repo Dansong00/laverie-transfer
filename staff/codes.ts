@@ -44,10 +44,47 @@ async function reserveTraffic(action: keyof typeof trafficLimits, clientIp: stri
 }
 
 const reservationTtl = sql`interval '30 seconds'`;
+// Denied rows still need per-phone recovery inside the 24-hour lockout window.
+// After that window a denial can no longer change lockout or a live code.
+const deniedReservationRetention = sql`interval '24 hours'`;
 const liveReservation = and(
   isNull(otpVerifyReservations.outcome),
   gt(otpVerifyReservations.expiresAt, sql`statement_timestamp()`),
 );
+
+const reservationSweepLimit = 100;
+
+async function sweepAbandonedVerifyReservations() {
+  const db = getDb();
+  await db.execute(sql`
+    delete from otp_verify_reservations
+    where id in (
+      select id from otp_verify_reservations
+      where outcome is null and expires_at <= statement_timestamp()
+      order by expires_at
+      limit ${reservationSweepLimit}
+    )
+  `);
+  await db.execute(sql`
+    delete from otp_verify_reservations
+    where id in (
+      select id from otp_verify_reservations
+      where outcome in ('approved', 'error')
+      order by created_at
+      limit ${reservationSweepLimit}
+    )
+  `);
+  await db.execute(sql`
+    delete from otp_verify_reservations
+    where id in (
+      select id from otp_verify_reservations
+      where outcome = 'denied'
+        and created_at <= statement_timestamp() - ${deniedReservationRetention}
+      order by created_at
+      limit ${reservationSweepLimit}
+    )
+  `);
+}
 
 async function recoverVerifyReservations(tx: AuthTransaction, phone: string) {
   const denied = await tx.select({
@@ -131,6 +168,7 @@ export async function requestSignInCode(input: unknown, clientIp = "127.0.0.1"):
   const phone = normalizePhone(input);
   if (!phone) return { kind: "invalid" };
   if (!await reserveTraffic("request", clientIp)) return { kind: "limited", retrySeconds: 60 };
+  await sweepAbandonedVerifyReservations();
   return getDb().transaction(async tx => {
     await tx.execute(lockPhone(phone));
     const now = new Date();
@@ -165,6 +203,7 @@ export async function verifySignInCode(input: unknown, code: unknown, clientIp =
   const phone = normalizePhone(input);
   if (!phone || typeof code !== "string" || !/^\d{6}$/.test(code)) return null;
   if (!await reserveTraffic("verify", clientIp)) return null;
+  await sweepAbandonedVerifyReservations();
   const pending = await getDb().transaction(async tx => {
     await tx.execute(lockPhone(phone));
     const now = new Date();

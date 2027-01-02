@@ -68,7 +68,11 @@ At `/`, enter a mobile number and the six-digit code sent by text. US numbers al
 
 Each client IP can make 20 code requests and 60 verifications per minute across all app instances. These budgets apply before the phone-specific checks. On Vercel, the sign-in actions use the edge-provided client IP. The database stores a keyed hash of the address. Local development uses a loopback budget.
 
+An in-flight Verify check reserves one of the five code attempts and one of the ten phone failures for 30 seconds. The next code request or verification deletes up to 100 abandoned rows of each kind: expired unconfirmed reservations, approved or error outcomes, and denied reservations older than 24 hours. A recent denied reservation stays until that phone is used again, so the original failure time is still recovered. Live reservations are left in place.
+
 `GET /api/session` returns the signed-in staff member’s ID, name, and current role, or HTTP 401. A secure HTTP-only cookie identifies a server-side session. Sessions expire after 30 days or seven idle days. Sign-out revokes the session. Use HTTPS for SMS autofill on supported mobile browsers.
+
+`POST /api/batches` and `POST /api/staff` require a same-origin JSON body and a live staff session. The session is checked before the body is read. Bodies larger than 2 MiB are refused with HTTP 413 and are not fully buffered. The app does not cap how many orders a batch command may name. 2 MiB covers a 1,000-order create, edit, or processing selection, and a contents correction of 1,000 lines with 1,000-character reasons.
 
 ## Profiles and staff administration
 

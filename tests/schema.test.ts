@@ -1,3 +1,5 @@
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { openTransferStatuses } from "../cents/statuses";
 import { listEligibleOrders } from "../db/eligible-orders";
 import { expect, test } from "vitest";
@@ -7,6 +9,25 @@ const pool = setupDisposableTestDatabase("schema_test");
 
 const staffId = "11111111-1111-4111-8111-111111111111";
 const operationId = "22222222-2222-4222-8222-222222222222";
+
+test("OTP reservation sweep lookups are indexed by expiry and outcome", async () => {
+  const indexes = await pool.query<{ indexname: string; indexdef: string }>(`
+    select indexname, indexdef
+    from pg_indexes
+    where schemaname = 'public'
+      and indexname in (
+        'otp_verify_reservations_expires_at_idx',
+        'otp_verify_reservations_outcome_created_idx'
+      )
+    order by indexname
+  `);
+  expect(indexes.rows.map((row) => row.indexname)).toEqual([
+    "otp_verify_reservations_expires_at_idx",
+    "otp_verify_reservations_outcome_created_idx",
+  ]);
+  expect(indexes.rows[0]?.indexdef).toMatch(/\(expires_at\)/);
+  expect(indexes.rows[1]?.indexdef).toMatch(/\(outcome, created_at\)/);
+});
 
 test("batch membership, handoff and operation lookups are indexed by batch_id", async () => {
   const indexes = await pool.query<{ indexname: string; indexdef: string }>(`
@@ -28,6 +49,27 @@ test("batch membership, handoff and operation lookups are indexed by batch_id", 
   expect(indexes.rows[0]?.indexdef).toMatch(/\(batch_id\)/);
   expect(indexes.rows[1]?.indexdef).toMatch(/batch_id.*at DESC.*id DESC/);
   expect(indexes.rows[2]?.indexdef).toMatch(/batch_id.*created_at DESC/);
+});
+
+test("an already-migrated database applies the reservation sweep indexes", async () => {
+  await pool.query("drop index if exists otp_verify_reservations_expires_at_idx");
+  await pool.query("drop index if exists otp_verify_reservations_outcome_created_idx");
+  await pool.query("delete from drizzle.__drizzle_migrations where created_at = 1798854964686");
+  await migrate(drizzle(pool), { migrationsFolder: "./drizzle" });
+  const indexes = await pool.query<{ indexname: string }>(`
+    select indexname
+    from pg_indexes
+    where schemaname = 'public'
+      and indexname in (
+        'otp_verify_reservations_expires_at_idx',
+        'otp_verify_reservations_outcome_created_idx'
+      )
+    order by indexname
+  `);
+  expect(indexes.rows.map((row) => row.indexname)).toEqual([
+    "otp_verify_reservations_expires_at_idx",
+    "otp_verify_reservations_outcome_created_idx",
+  ]);
 });
 
 test("migrations apply on an empty database and create the domain tables", async () => {
