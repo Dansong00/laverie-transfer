@@ -126,6 +126,55 @@ test("a version conflict restores the confirmed snapshot and locks the dock", ()
   expect(conflict.dockLocked).toBe(true);
 });
 
+test("a late success does not clear a newer conflict until Review", () => {
+  const first = batchDetailReducer(initialBatchDetailState(snapshot()), {
+    type: "saveStarted",
+    seq: 1,
+    command: markReadyA,
+    orderNumbers: ["A"],
+  });
+  const secondCommand = { ...markReadyA, expectedVersion: 5, orderKeys: [{ storeId: "soho" as const, orderNumber: "B" }] };
+  const second = batchDetailReducer(first, {
+    type: "saveStarted",
+    seq: 2,
+    command: secondCommand,
+    orderNumbers: ["B"],
+  });
+  const conflicted = batchDetailReducer(second, { type: "saveConflict", seq: 2, orderNumbers: ["B"] });
+  expect(conflicted.conflict).toBe(true);
+  expect(conflicted.dockLocked).toBe(true);
+
+  const lateSuccess = batchDetailReducer(conflicted, {
+    type: "saveSucceeded",
+    seq: 1,
+    snapshot: snapshot({
+      version: 5,
+      ready: 2,
+      phaseCounts: { processing: 1, ready_for_return: 2 },
+      orders: [order("A", "ready_for_return"), order("B", "processing"), order("C", "ready_for_return")],
+    }),
+    replayed: false,
+    orderNumbers: ["A"],
+  });
+  expect(lateSuccess.conflict).toBe(true);
+  expect(lateSuccess.dockLocked).toBe(true);
+  expect(lateSuccess.confirmed.version).toBe(5);
+  expect(lateSuccess.confirmed.orders.find((item) => item.orderNumber === "A")?.phase).toBe("ready_for_return");
+
+  const reviewed = batchDetailReducer(lateSuccess, {
+    type: "reviewed",
+    snapshot: snapshot({
+      version: 6,
+      ready: 2,
+      phaseCounts: { processing: 1, ready_for_return: 2 },
+      orders: [order("A", "ready_for_return"), order("B", "processing"), order("C", "ready_for_return")],
+    }),
+    tinted: ["A"],
+  });
+  expect(reviewed.conflict).toBe(false);
+  expect(reviewed.dockLocked).toBe(false);
+});
+
 test("an older success does not overwrite a newer confirmed snapshot", () => {
   const first = batchDetailReducer(initialBatchDetailState(snapshot()), {
     type: "saveStarted",
