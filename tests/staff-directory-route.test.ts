@@ -56,7 +56,7 @@ test("an oversized signed-in staff body returns 413", async () => {
   expect(response.status).toBe(413);
   expect(await response.json()).toEqual({
     error: "DIRECTORY_BODY_TOO_LARGE",
-    message: "This staff change is too large.",
+    message: "This staff change is too large. Shorten the change and try again.",
   });
 });
 

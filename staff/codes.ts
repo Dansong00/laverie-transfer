@@ -52,13 +52,37 @@ const liveReservation = and(
   gt(otpVerifyReservations.expiresAt, sql`statement_timestamp()`),
 );
 
+const reservationSweepLimit = 100;
+
 async function sweepAbandonedVerifyReservations() {
-  await getDb().delete(otpVerifyReservations).where(sql`
-    (${otpVerifyReservations.outcome} is null
-      and ${otpVerifyReservations.expiresAt} <= statement_timestamp())
-    or ${otpVerifyReservations.outcome} in ('approved', 'error')
-    or (${otpVerifyReservations.outcome} = 'denied'
-      and ${otpVerifyReservations.createdAt} <= statement_timestamp() - ${deniedReservationRetention})
+  const db = getDb();
+  await db.execute(sql`
+    delete from otp_verify_reservations
+    where id in (
+      select id from otp_verify_reservations
+      where outcome is null and expires_at <= statement_timestamp()
+      order by expires_at
+      limit ${reservationSweepLimit}
+    )
+  `);
+  await db.execute(sql`
+    delete from otp_verify_reservations
+    where id in (
+      select id from otp_verify_reservations
+      where outcome in ('approved', 'error')
+      order by created_at
+      limit ${reservationSweepLimit}
+    )
+  `);
+  await db.execute(sql`
+    delete from otp_verify_reservations
+    where id in (
+      select id from otp_verify_reservations
+      where outcome = 'denied'
+        and created_at <= statement_timestamp() - ${deniedReservationRetention}
+      order by created_at
+      limit ${reservationSweepLimit}
+    )
   `);
 }
 

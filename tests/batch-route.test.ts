@@ -50,7 +50,7 @@ test("an oversized signed-in batch body returns 413", async () => {
   expect(response.status).toBe(413);
   expect(await response.json()).toEqual({
     error: "BATCH_BODY_TOO_LARGE",
-    message: "This batch change is too large.",
+    message: "This batch change is too large. Split the change or shorten the reasons.",
   });
 });
 

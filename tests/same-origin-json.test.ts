@@ -33,6 +33,20 @@ test("a new mutation route without the shared check fails lint", async () => {
   expect(result?.messages.map((message) => message.message)).toEqual([lintMessage]);
 });
 
+test("a POST that only calls the old same-origin helper still fails lint", async () => {
+  const eslint = new ESLint({ cwd: process.cwd() });
+  const [result] = await eslint.lintText(
+    `import { sameOriginJsonRejection } from "../same-origin-json";
+export async function POST(request: Request) {
+  sameOriginJsonRejection(request);
+  return Response.json(await request.json());
+}
+`,
+    { filePath: "app/api/notes/route.ts" },
+  );
+  expect(result?.messages.map((message) => message.message)).toEqual([lintMessage]);
+});
+
 test("the Cents webhook is the only POST allowed to skip the check", async () => {
   const eslint = new ESLint({ cwd: process.cwd() });
   const [result] = await eslint.lintText(unguarded, { filePath: "app/api/cents/webhook/route.ts" });

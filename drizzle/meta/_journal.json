@@ -113,6 +113,13 @@
       "when": 1798735200000,
       "tag": "0015_operation_lifecycle_repair",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798854964686,
+      "tag": "0016_otp_reservation_sweep_indexes",
+      "breakpoints": true
     }
   ]
 }

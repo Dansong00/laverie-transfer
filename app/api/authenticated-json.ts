@@ -2,10 +2,12 @@ import type { NextRequest } from "next/server";
 import { readSession, sessionCookie } from "../../staff/session";
 import { sameOriginJsonRejection } from "./same-origin-json";
 
-// Staff batch and directory commands are small JSON objects. 32 KiB covers a
-// large order list plus 1000-character correction reasons, and stays far below
-// the platform request cap so an oversized body can be refused early.
-export const authenticatedJsonByteLimit = 32 * 1024;
+// The app does not cap order count. Contents-correction reasons and planned
+// removal notes are also uncapped in the parser; step-back reasons stop at
+// 1000 characters. 2 MiB covers a 1,000-order create, edit, processing
+// selection, or contents correction whose reasons are 1,000 characters, and
+// stays below the platform request cap so an oversized body can be refused.
+export const authenticatedJsonByteLimit = 2 * 1024 * 1024;
 
 export type AuthenticatedJson =
   | { ok: true; input: unknown }
