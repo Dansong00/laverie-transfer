@@ -115,6 +115,7 @@ export function preparePendingSubmit(input: {
   checkOnly?: boolean;
   operationId: string;
   retry?: boolean;
+  allowAlongside?: boolean;
   now?: number;
 }):
   | { ok: false; reason: "storage" | "corrupt" | "outstanding" | "missing" }
@@ -172,7 +173,7 @@ export function preparePendingSubmit(input: {
       autoCheck: selected.autoCheck,
       checkOnly: Boolean(input.checkOnly),
     };
-  } else if (selected.status === "pending") {
+  } else if (selected.status === "pending" && !input.allowAlongside) {
     return { ok: false, reason: "outstanding" };
   }
 

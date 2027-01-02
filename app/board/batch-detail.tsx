@@ -21,6 +21,7 @@ import {
   initialBatchDetailState,
   reviewTint,
   withExpectedVersion,
+  withSavingOptimism,
 } from "./batch-detail-state";
 import { classifySaveFailure, rowRejectionReason } from "./save-failure";
 import { loadBoardBatch } from "./actions";
@@ -35,6 +36,7 @@ type QueuedSave = {
   command: BatchChange;
   operationId: string;
   orderNumbers: string[];
+  retry: boolean;
 };
 
 export function BatchDetail({
@@ -58,7 +60,16 @@ export function BatchDetail({
   const queueRef = useRef<QueuedSave[]>([]);
   const drainingRef = useRef(false);
   const haltRef = useRef(false);
+  const mountedRef = useRef(true);
   const confirmedVersionRef = useRef(initial.version);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      queueRef.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     stateRef.current = state;
@@ -154,7 +165,6 @@ export function BatchDetail({
       operationId: (!outcome.ok && outcome.operationId) || item.operationId,
       command: item.command,
     });
-    haltRef.current = true;
     return "unknown" as const;
   }
 
@@ -163,24 +173,30 @@ export function BatchDetail({
     drainingRef.current = true;
     try {
       while (queueRef.current.length) {
+        if (!mountedRef.current) {
+          queueRef.current = [];
+          break;
+        }
         if (haltRef.current || stateRef.current.conflict || stateRef.current.cancelled) {
           rollbackUnsent();
           break;
         }
         const item = queueRef.current[0];
         const command = withExpectedVersion(item.command, confirmedVersionRef.current);
-        let outcome = await parent.submit(command, false, true, { operationId: item.operationId });
-        if (!outcome.ok && (outcome.pending || classifySaveFailure(outcome) === "unknown")) {
+        let outcome = await parent.submit(command, false, true, {
+          operationId: item.operationId,
+          retry: item.retry,
+          allowAlongside: !item.retry,
+        });
+        if (!outcome.ok && outcome.pending) {
           outcome = await parent.submit(undefined, true, true, {
             operationId: item.operationId,
             retry: true,
           });
-          if (!outcome.ok && (outcome.pending || classifySaveFailure(outcome) === "unknown")) {
-            outcome = await parent.submit(undefined, false, true, {
-              operationId: item.operationId,
-              retry: true,
-            });
-          }
+        }
+        if (!mountedRef.current) {
+          queueRef.current = [];
+          break;
         }
         queueRef.current.shift();
         const result = await applyOutcome(item, outcome);
@@ -191,10 +207,10 @@ export function BatchDetail({
     }
   }
 
-  function enqueue(command: BatchChange, operationId: string, orderNumbers: string[]) {
+  function enqueue(command: BatchChange, operationId: string, orderNumbers: string[], retry = false) {
     const seq = ++seqRef.current;
     dispatch({ type: "saveStarted", seq, command, orderNumbers, operationId });
-    queueRef.current.push({ seq, command, operationId, orderNumbers });
+    queueRef.current.push({ seq, command, operationId, orderNumbers, retry });
     void drainQueue();
   }
 
@@ -217,38 +233,11 @@ export function BatchDetail({
   async function retryRow(orderNumber: string) {
     const row = stateRef.current.rows[orderNumber];
     if (!row?.command || !row.operationId || row.status !== "failed") return;
-    haltRef.current = false;
     const named = commandOrderNumbers(row.command);
     const orderNumbers = named.length
       ? named
       : stateRef.current.snapshot.orders.filter((order) => order.active).map((order) => order.orderNumber);
-    const seq = ++seqRef.current;
-    dispatch({ type: "saveStarted", seq, command: row.command, orderNumbers, operationId: row.operationId });
-    queueRef.current.push({ seq, command: row.command, operationId: row.operationId, orderNumbers });
-    drainingRef.current = true;
-    try {
-      const item = queueRef.current[0];
-      let outcome = await parent.submit(row.command, false, true, {
-        operationId: row.operationId,
-        retry: true,
-      });
-      if (!outcome.ok && (outcome.pending || classifySaveFailure(outcome) === "unknown")) {
-        outcome = await parent.submit(undefined, true, true, {
-          operationId: row.operationId,
-          retry: true,
-        });
-        if (!outcome.ok && (outcome.pending || classifySaveFailure(outcome) === "unknown")) {
-          outcome = await parent.submit(undefined, false, true, {
-            operationId: row.operationId,
-            retry: true,
-          });
-        }
-      }
-      queueRef.current.shift();
-      await applyOutcome(item, outcome);
-    } finally {
-      drainingRef.current = false;
-    }
+    enqueue(row.command, row.operationId, orderNumbers, true);
   }
 
   async function recoverPending() {
@@ -307,6 +296,7 @@ export function BatchDetail({
   };
 
   const snapshot = state.snapshot;
+  const display = withSavingOptimism(snapshot, state.rows);
   const origin = asStore(snapshot.origin);
   const destination = asStore(snapshot.destination);
   const cancelled = state.cancelled || Boolean(snapshot.cancelledAt);
@@ -352,7 +342,7 @@ export function BatchDetail({
   }
   const hint = !cancelled && atDestination && snapshot.total > 0 && (section === "received" || section === "processing")
     ? t(locale, "boardSendReturnHint", { total: snapshot.total }) : "";
-  const firstReady = snapshot.orders.find((order) => order.phase === "ready_for_return")?.orderNumber;
+  const firstReady = display.orders.find((order) => order.phase === "ready_for_return")?.orderNumber;
   const history = snapshot.history;
   const historyByOrder = useMemo(() => historyByOrderNumber(history), [history]);
   const rowAlert = Object.values(state.rows).some((row) => row.status === "failed" || row.status === "rejected" || row.status === "signedOut");
@@ -395,7 +385,7 @@ export function BatchDetail({
       <div className="card ords">
         <h2 className="group-label">{t(locale, "boardOrders")}</h2>
         {snapshot.orders.length ? snapshot.orders.map((order) => {
-          const phase = order.phase;
+          const phase = display.orders.find((item) => item.orderNumber === order.orderNumber)?.phase ?? order.phase;
           const editable = atDestination && order.active && !cancelled;
           const orderKey = { storeId: origin, orderNumber: order.orderNumber };
           const action = phase === "received" ? "startProcessing" : "markReady";
@@ -410,7 +400,7 @@ export function BatchDetail({
             due={phase === "sent" ? dueLabel(locale, parseDueInstant(order.dueAt)) : undefined}
             overdue={phase === "sent" && isOverdue(order.dueAt)}
             showReturnHint={order.orderNumber === firstReady}
-            ready={snapshot.ready} total={snapshot.total}
+            ready={display.ready} total={display.total}
             latest={event ? { who: event.who, verb: event.verb, store: event.store } : undefined} latestTime={event?.time}
             saveStatus={row?.status ?? "idle"}
             rejectReason={row?.reason ?? undefined}

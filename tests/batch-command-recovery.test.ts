@@ -211,6 +211,36 @@ test("an invalid savedAt entry is kept so a pending change can still recover", (
   expect(recovered.command).toMatchObject({ batchId: "SOHO-B002", add: ["2"] });
 });
 
+test("batch detail can persist a new save beside a failed pending operation", () => {
+  const storage = memoryStorage();
+  persistOutgoingChange(
+    storage,
+    pendingBatchPrefix("staff-1", "soho", "SOHO-B001") + "op-a",
+    JSON.stringify({ operationId: "op-a", kind: "runAction", action: "markReady", batchId: "SOHO-B001" }),
+  );
+  const prepared = preparePendingSubmit({
+    storage,
+    staffId: "staff-1",
+    origin: "soho",
+    batchId: "SOHO-B001",
+    change: {
+      kind: "runAction",
+      action: "markReady",
+      origin: "soho",
+      store: "east_village",
+      batchId: "SOHO-B001",
+      expectedVersion: 4,
+      orderKeys: [{ storeId: "soho", orderNumber: "B" }],
+    },
+    operationId: "op-b",
+    allowAlongside: true,
+  });
+  expect(prepared.ok).toBe(true);
+  if (!prepared.ok) return;
+  expect(prepared.key.endsWith("op-b")).toBe(true);
+  expect(storage.getItem(pendingBatchPrefix("staff-1", "soho", "SOHO-B001") + "op-a")).toContain("op-a");
+});
+
 test("a second board save is refused while one operation is outstanding", () => {
   const storage = memoryStorage();
   persistOutgoingChange(
@@ -314,13 +344,13 @@ test("recovery and submission pick the same operation when creation and transfer
   const storage = memoryStorage();
   persistOutgoingChange(
     storage,
-    "planned-batch:staff-1:soho:new:op-create",
-    JSON.stringify({ operationId: "op-create", kind: "createBatch", origin: "soho", add: ["1"] }),
+    "planned-batch:staff-1:soho:SOHO-B002:op-send",
+    JSON.stringify({ operationId: "op-send", kind: "runAction", action: "send", batchId: "SOHO-B002" }),
   );
   persistOutgoingChange(
     storage,
-    "planned-batch:staff-1:soho:SOHO-B002:op-send",
-    JSON.stringify({ operationId: "op-send", kind: "runAction", action: "send", batchId: "SOHO-B002" }),
+    "planned-batch:staff-1:soho:new:op-create",
+    JSON.stringify({ operationId: "op-create", kind: "createBatch", origin: "soho", add: ["1"] }),
   );
   const recovered = recoverScopedPending({
     storage,

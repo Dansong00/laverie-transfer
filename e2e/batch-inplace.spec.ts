@@ -519,3 +519,143 @@ test("a browser refresh recovers the outstanding command by its original operati
     await cleanTransfers(pool, ids, tickets);
   }
 });
+
+test("a row queued during Retry is sent after the retry finishes", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["TSOH701", "TSOH702", "TSOH703"];
+  try {
+    await signIn(context, pool, ids, "+12125550230");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await startProcessing(page, tickets[1]);
+    await page.route("**/api/batches**", (route) => route.abort());
+    await markReady(page, tickets[0], false);
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await page.unroute("**/api/batches**");
+
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/batches", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.getByRole("button", { name: en.retrySave, exact: true }).click();
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-save", "saving");
+    await markReady(page, tickets[1], false);
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-save", "saving");
+    release?.();
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-save", "idle");
+  } finally {
+    await page.unroute("**/api/batches");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("returning after a signed-out save does not send the old command", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["TSOH711", "TSOH712", "TSOH713"];
+  try {
+    await signIn(context, pool, ids, "+12125550231");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await page.route("**/api/batches", (route) => route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "BATCH_SIGN_IN_REQUIRED" }),
+    }), { times: 1 });
+    await markReady(page, tickets[0], false);
+    await expect(page.getByText(en.boardSignedOut)).toBeVisible();
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/batches") {
+        posts.push(request.url());
+      }
+    });
+    await page.goto("/board?store=east_village&batch=" + batchId);
+    await expect(page.locator("h1.flow-title")).toHaveText(batchId);
+    await page.waitForTimeout(800);
+    expect(posts).toEqual([]);
+    const row = await pool.query(
+      "select phase from batch_orders where batch_id=$1 and order_number=$2",
+      [batchId, tickets[0]],
+    );
+    expect(row.rows[0]?.phase).toBe("processing");
+  } finally {
+    await page.unroute("**/api/batches");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("a dock action after Not saved sends a request", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["TSOH721", "TSOH722", "TSOH723"];
+  try {
+    await signIn(context, pool, ids, "+12125550232");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await page.route("**/api/batches**", (route) => route.abort());
+    await markReady(page, tickets[0], false);
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await expect(page.locator(".dock-pin .btn")).toBeEnabled();
+    await page.unroute("**/api/batches**");
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "POST" || new URL(request.url()).pathname !== "/api/batches") return;
+      posts.push(request.url());
+    });
+    const dockLabel = t("en", "boardMarkRemainingReady", { count: 1 });
+    await page.locator(".dock-pin").getByRole("button", { name: dockLabel, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: dockLabel, exact: true }).click();
+    await expect.poll(() => posts.length).toBeGreaterThan(0);
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-phase", "ready_for_return");
+  } finally {
+    await page.unroute("**/api/batches**");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("leaving batch detail does not send queued saves", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["TSOH731", "TSOH732", "TSOH733"];
+  try {
+    await signIn(context, pool, ids, "+12125550233");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await startProcessing(page, tickets[1]);
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/batches", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await markReady(page, tickets[0], false);
+    await markReady(page, tickets[1], false);
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-save", "saving");
+    await page.getByRole("link", { name: t("en", "boardBackToStore", { store: "East Village" }) }).click();
+    await expect(page.locator("h1.flow-title")).toHaveCount(0);
+    release?.();
+    await page.waitForTimeout(800);
+    const rows = await pool.query(
+      "select order_number, phase from batch_orders where batch_id=$1 and order_number = any($2::text[]) order by order_number",
+      [batchId, tickets.slice(0, 2)],
+    );
+    expect(rows.rows.find((row) => row.order_number === tickets[1])?.phase).toBe("processing");
+  } finally {
+    await page.unroute("**/api/batches");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});

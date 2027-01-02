@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   batchDetailReducer,
   initialBatchDetailState,
+  withSavingOptimism,
 } from "../app/board/batch-detail-state";
 import type { BoardSnapshot } from "../transfer/board-snapshot";
 import { applyOptimisticCommand } from "../transfer/board-snapshot";
@@ -270,6 +271,38 @@ test("a cancelled batch keeps the dock locked", () => {
   const cancelled = batchDetailReducer(initialBatchDetailState(snapshot()), { type: "saveCancelled" });
   expect(cancelled.cancelled).toBe(true);
   expect(cancelled.dockLocked).toBe(true);
+});
+
+test("a confirmed save keeps the optimistic chip of a still-queued sibling", () => {
+  const first = batchDetailReducer(initialBatchDetailState(snapshot()), {
+    type: "saveStarted",
+    seq: 1,
+    command: markReadyA,
+    orderNumbers: ["A"],
+    operationId: "op-1",
+  });
+  const secondCommand = { ...markReadyA, expectedVersion: 5, orderKeys: [{ storeId: "soho" as const, orderNumber: "B" }] };
+  const second = batchDetailReducer(first, {
+    type: "saveStarted",
+    seq: 2,
+    command: secondCommand,
+    orderNumbers: ["B"],
+    operationId: "op-2",
+  });
+  const saved = batchDetailReducer(second, {
+    type: "saveSucceeded",
+    seq: 1,
+    snapshot: snapshot({
+      version: 5,
+      ready: 2,
+      phaseCounts: { processing: 1, ready_for_return: 2 },
+      orders: [order("A", "ready_for_return"), order("B", "processing"), order("C", "ready_for_return")],
+    }),
+    replayed: false,
+    orderNumbers: ["A"],
+  });
+  expect(saved.rows.B.status).toBe("saving");
+  expect(withSavingOptimism(saved.snapshot, saved.rows).orders.find((item) => item.orderNumber === "B")?.phase).toBe("ready_for_return");
 });
 
 test("a business-rule rejection restores the real status and keeps no retry operation", () => {

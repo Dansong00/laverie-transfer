@@ -97,6 +97,17 @@ function newerRow(state: BatchDetailState, orderNumbers: string[], seq: number) 
   return orderNumbers.some((orderNumber) => (state.rows[orderNumber]?.seq ?? 0) > seq);
 }
 
+export function withSavingOptimism(snapshot: BoardSnapshot, rows: Record<string, RowSave>): BoardSnapshot {
+  const pending = Object.values(rows)
+    .filter((row) => row.status === "saving" && row.command)
+    .sort((left, right) => left.seq - right.seq);
+  let next = snapshot;
+  for (const row of pending) {
+    if (row.command) next = applyOptimisticCommand(next, row.command);
+  }
+  return pending.length ? { ...next, version: snapshot.version } : snapshot;
+}
+
 function lockAfter(state: BatchDetailState, extra: Partial<BatchDetailState> = {}): boolean {
   const next = { ...state, ...extra };
   return next.conflict || next.cancelled;

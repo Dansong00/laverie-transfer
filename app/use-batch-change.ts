@@ -47,7 +47,7 @@ export type BatchSubmitResult =
       operationId?: string;
     };
 
-export type BatchSubmitOptions = { operationId?: string; retry?: boolean };
+export type BatchSubmitOptions = { operationId?: string; retry?: boolean; allowAlongside?: boolean };
 
 export function useBatchChange(staffId: string, origin: StoreId, locale: Locale, batchId?: string) {
   const router = useRouter();
@@ -79,6 +79,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
           checkOnly,
           operationId,
           retry: Boolean(options?.retry),
+          allowAlongside: Boolean(options?.allowAlongside),
         });
         if (!prepared.ok) {
           if (prepared.reason === "storage") {
@@ -130,7 +131,7 @@ export function useBatchChange(staffId: string, origin: StoreId, locale: Locale,
           return { ok: false, pending: true, operationId: submittedId };
         }
         if (response.status === 401) {
-          if (storage && change && !statusOnly && !stay) finishPendingOperation(storage, key);
+          if (storage && change && !statusOnly && !options?.retry) finishPendingOperation(storage, key);
           if (!stay) router.replace("/");
           return { ok: false, operationId: submittedId, code: "BATCH_SIGN_IN_REQUIRED" };
         }
