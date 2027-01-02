@@ -44,10 +44,23 @@ async function reserveTraffic(action: keyof typeof trafficLimits, clientIp: stri
 }
 
 const reservationTtl = sql`interval '30 seconds'`;
+// Denied rows still need per-phone recovery inside the 24-hour lockout window.
+// After that window a denial can no longer change lockout or a live code.
+const deniedReservationRetention = sql`interval '24 hours'`;
 const liveReservation = and(
   isNull(otpVerifyReservations.outcome),
   gt(otpVerifyReservations.expiresAt, sql`statement_timestamp()`),
 );
+
+async function sweepAbandonedVerifyReservations() {
+  await getDb().delete(otpVerifyReservations).where(sql`
+    (${otpVerifyReservations.outcome} is null
+      and ${otpVerifyReservations.expiresAt} <= statement_timestamp())
+    or ${otpVerifyReservations.outcome} in ('approved', 'error')
+    or (${otpVerifyReservations.outcome} = 'denied'
+      and ${otpVerifyReservations.createdAt} <= statement_timestamp() - ${deniedReservationRetention})
+  `);
+}
 
 async function recoverVerifyReservations(tx: AuthTransaction, phone: string) {
   const denied = await tx.select({
@@ -131,6 +144,7 @@ export async function requestSignInCode(input: unknown, clientIp = "127.0.0.1"):
   const phone = normalizePhone(input);
   if (!phone) return { kind: "invalid" };
   if (!await reserveTraffic("request", clientIp)) return { kind: "limited", retrySeconds: 60 };
+  await sweepAbandonedVerifyReservations();
   return getDb().transaction(async tx => {
     await tx.execute(lockPhone(phone));
     const now = new Date();
@@ -165,6 +179,7 @@ export async function verifySignInCode(input: unknown, code: unknown, clientIp =
   const phone = normalizePhone(input);
   if (!phone || typeof code !== "string" || !/^\d{6}$/.test(code)) return null;
   if (!await reserveTraffic("verify", clientIp)) return null;
+  await sweepAbandonedVerifyReservations();
   const pending = await getDb().transaction(async tx => {
     await tx.execute(lockPhone(phone));
     const now = new Date();

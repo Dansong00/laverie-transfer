@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -447,6 +448,61 @@ test("an approved code still signs in after its reservation expires and is swept
   await request();
   expect(await sweepExpiredReservationDuringCheck(code)).toMatchObject({ token: expect.any(String) });
   expect((await pool.query("select consumed_at from otp_codes")).rows[0].consumed_at).toBeTruthy();
+});
+
+async function insertReservation(options: {
+  phone?: string;
+  expiresSql: string;
+  createdSql?: string;
+  outcome?: string | null;
+}) {
+  const owner = options.phone ?? "+12125550173";
+  const otpId = randomUUID();
+  await pool.query(
+    "insert into staff(id,name,phone,role,created_at) values ($1,'Other staff',$2,'staff',now()) on conflict (phone) do nothing",
+    [randomUUID(), owner],
+  );
+  await pool.query(
+    `insert into otp_codes(id,phone,created_at,expires_at) values ($1,$2,now(),now()+interval '10 minutes')`,
+    [otpId, owner],
+  );
+  await pool.query(
+    `insert into otp_verify_reservations(phone,otp_id,created_at,expires_at,outcome)
+     values ($1,$2,${options.createdSql ?? "now()"},${options.expiresSql},$3)`,
+    [owner, otpId, options.outcome ?? null],
+  );
+  return owner;
+}
+
+test("an abandoned expired reservation is deleted when another phone requests a code", async () => {
+  const owner = await insertReservation({ expiresSql: "now() - interval '1 second'" });
+  await request();
+  expect((await pool.query("select id from otp_verify_reservations where phone=$1", [owner])).rowCount).toBe(0);
+});
+
+test("a live reservation for another phone is kept", async () => {
+  const owner = await insertReservation({ expiresSql: "now() + interval '30 seconds'" });
+  await request();
+  expect((await pool.query("select id from otp_verify_reservations where phone=$1", [owner])).rowCount).toBe(1);
+});
+
+test("a recent denied reservation is kept until that phone is recovered", async () => {
+  const owner = await insertReservation({
+    expiresSql: "now() - interval '1 second'",
+    outcome: "denied",
+  });
+  await request();
+  expect((await pool.query("select id from otp_verify_reservations where phone=$1", [owner])).rowCount).toBe(1);
+});
+
+test("a denied reservation older than 24 hours is deleted", async () => {
+  const owner = await insertReservation({
+    createdSql: "now() - interval '24 hours 1 second'",
+    expiresSql: "now() - interval '24 hours'",
+    outcome: "denied",
+  });
+  await request();
+  expect((await pool.query("select id from otp_verify_reservations where phone=$1", [owner])).rowCount).toBe(0);
 });
 
 test("repeated wrong codes still lock the challenge after provider errors", async () => {

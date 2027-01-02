@@ -24,12 +24,13 @@ const unguarded = `export async function POST(request: Request) {
 }
 `;
 
+const lintMessage =
+  "Call readAuthenticatedJson() so a mutation route checks the session before reading the body and refuses JSON above authenticatedJsonByteLimit. The Cents webhook is the only route that skips this, because Cents calls it from another site.";
+
 test("a new mutation route without the shared check fails lint", async () => {
   const eslint = new ESLint({ cwd: process.cwd() });
   const [result] = await eslint.lintText(unguarded, { filePath: "app/api/notes/route.ts" });
-  expect(result?.messages.map((message) => message.message)).toEqual([
-    "Call sameOriginJsonRejection() before reading a mutation body so a cross-site form cannot post. The Cents webhook is the only route that skips this, because Cents calls it from another site.",
-  ]);
+  expect(result?.messages.map((message) => message.message)).toEqual([lintMessage]);
 });
 
 test("the Cents webhook is the only POST allowed to skip the check", async () => {

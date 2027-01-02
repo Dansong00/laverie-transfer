@@ -63,6 +63,10 @@ export const directoryErrors = {
     en: "Invalid JSON.",
     es: "El formato JSON no es válido.",
   },
+  DIRECTORY_BODY_TOO_LARGE: {
+    en: "This staff change is too large.",
+    es: "Este cambio de personal es demasiado grande.",
+  },
   DIRECTORY_UNAVAILABLE: {
     en: "The directory is unavailable.",
     es: "El directorio de personal no está disponible.",

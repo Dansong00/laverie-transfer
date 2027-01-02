@@ -3,21 +3,21 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
 const message =
-  "Call sameOriginJsonRejection() before reading a mutation body so a cross-site form cannot post. The Cents webhook is the only route that skips this, because Cents calls it from another site.";
+  "Call readAuthenticatedJson() so a mutation route checks the session before reading the body and refuses JSON above authenticatedJsonByteLimit. The Cents webhook is the only route that skips this, because Cents calls it from another site.";
 
-function callsSameOriginJson(node) {
+function callsAuthenticatedJson(node) {
   if (!node || typeof node !== "object") return false;
   if (
     node.type === "CallExpression" &&
     node.callee.type === "Identifier" &&
-    node.callee.name === "sameOriginJsonRejection"
+    node.callee.name === "readAuthenticatedJson"
   ) return true;
   for (const key of Object.keys(node)) {
     if (key === "parent") continue;
     const value = node[key];
     if (Array.isArray(value)) {
-      if (value.some((item) => callsSameOriginJson(item))) return true;
-    } else if (value && typeof value === "object" && "type" in value && callsSameOriginJson(value)) {
+      if (value.some((item) => callsAuthenticatedJson(item))) return true;
+    } else if (value && typeof value === "object" && "type" in value && callsAuthenticatedJson(value)) {
       return true;
     }
   }
@@ -420,7 +420,7 @@ const laverie = {
         return {
           FunctionDeclaration(node) {
             if (node.id?.name !== "POST" || node.parent?.type !== "ExportNamedDeclaration") return;
-            if (!callsSameOriginJson(node.body)) context.report({ node: node.id, messageId: "requireSameOriginJson" });
+            if (!callsAuthenticatedJson(node.body)) context.report({ node: node.id, messageId: "requireSameOriginJson" });
           },
         };
       },
