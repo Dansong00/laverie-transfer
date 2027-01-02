@@ -7,6 +7,7 @@ import {
 import {
   canAutoCheck,
   clearBatchPendingOperations,
+  clearPendingOperationsForOrders,
   finishPendingOperation,
   pendingExpectedVersion,
   preparePendingSubmit,
@@ -420,6 +421,35 @@ test("a retry without an operation id is refused", () => {
       retry: true,
     }),
   ).toEqual({ ok: false, reason: "missing" });
+});
+
+test("a later save clears only pending commands for the orders it touched", () => {
+  const storage = memoryStorage();
+  persistOutgoingChange(
+    storage,
+    pendingBatchPrefix("staff-1", "soho", "SOHO-B001") + "op-a",
+    JSON.stringify({
+      operationId: "op-a",
+      kind: "runAction",
+      action: "markReady",
+      batchId: "SOHO-B001",
+      orderKeys: [{ storeId: "soho", orderNumber: "A" }],
+    }),
+  );
+  persistOutgoingChange(
+    storage,
+    pendingBatchPrefix("staff-1", "soho", "SOHO-B001") + "op-b",
+    JSON.stringify({
+      operationId: "op-b",
+      kind: "runAction",
+      action: "startProcessing",
+      batchId: "SOHO-B001",
+      orderKeys: [{ storeId: "soho", orderNumber: "B" }],
+    }),
+  );
+  clearPendingOperationsForOrders(storage, "staff-1", "soho", "SOHO-B001", ["B"]);
+  expect(storage.getItem(pendingBatchPrefix("staff-1", "soho", "SOHO-B001") + "op-a")).toContain("op-a");
+  expect(storage.getItem(pendingBatchPrefix("staff-1", "soho", "SOHO-B001") + "op-b")).toBeNull();
 });
 
 test("clearing a batch drops leftover pending commands for that batch only", () => {

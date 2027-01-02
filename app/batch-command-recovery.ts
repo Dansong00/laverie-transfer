@@ -1,5 +1,6 @@
 import type { StoreId } from "../db/stores";
 import type { BatchChange } from "../transfer/commands";
+import { commandOrderNumbers } from "../transfer/board-snapshot";
 import {
   clearPendingOperation,
   migrateLegacyPendingOperations,
@@ -218,4 +219,24 @@ export function clearBatchPendingOperations(
   const recovered = recoverPendingOperations(storage, pendingBatchPrefix(staffId, origin, batchId), now);
   for (const item of recovered.pending) clearPendingOperation(storage, item.key);
   for (const key of recovered.corruptKeys) clearPendingOperation(storage, key);
+}
+
+function pendingTouchesOrders(command: PendingCommand, orderNumbers: string[]) {
+  const named = commandOrderNumbers(command as BatchChange);
+  if (!named.length) return orderNumbers.length === 0;
+  return named.some((orderNumber) => orderNumbers.includes(orderNumber));
+}
+
+export function clearPendingOperationsForOrders(
+  storage: PendingStorage,
+  staffId: string,
+  origin: string,
+  batchId: string,
+  orderNumbers: string[],
+  now?: number,
+) {
+  const recovered = recoverPendingOperations(storage, pendingBatchPrefix(staffId, origin, batchId), now);
+  for (const item of recovered.pending) {
+    if (pendingTouchesOrders(item.command, orderNumbers)) clearPendingOperation(storage, item.key);
+  }
 }

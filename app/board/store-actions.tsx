@@ -56,7 +56,7 @@ export function BoardChanges({ staffId, store, children, locale, batchId, replay
     {!batchId && (changes.message || changes.uncertain) ? <Banner>
       <p>{changes.message}</p>
       {changes.uncertain
-        ? <button className="btn btn-outline" disabled={changes.busy} onClick={() => void changes.submit()}>{t(locale, "checkPending")}</button>
+        ? <button className="btn btn-outline" disabled={changes.busy} onClick={() => void changes.submit(undefined, true)}>{t(locale, "checkPending")}</button>
         : <RefreshBatchButton locale={locale} />}
     </Banner> : !batchId ? <Toast message={replayed ? t(locale, "alreadySaved") : ""} /> : null}
   </Changes.Provider>;

@@ -27,7 +27,11 @@ import { classifySaveFailure, rowRejectionReason } from "./save-failure";
 import { loadBoardBatch } from "./actions";
 import type { BatchSubmitResult } from "../use-batch-change";
 import { openPendingStorage, pendingBatchPrefix, recoverPendingOperations } from "../batch-pending";
-import { clearBatchPendingOperations, pendingExpectedVersion } from "../batch-command-recovery";
+import {
+  clearBatchPendingOperations,
+  clearPendingOperationsForOrders,
+  pendingExpectedVersion,
+} from "../batch-command-recovery";
 
 function asStore(value: string): StoreId {
   return value === "east_village" ? "east_village" : "soho";
@@ -115,7 +119,20 @@ export function BatchDetail({
       confirmedVersionRef.current = outcome.snapshot.version;
       const storage = browserPendingStorage();
       if (storage) {
-        clearBatchPendingOperations(storage, staffId, store, outcome.snapshot.id);
+        const settled = Object.entries(stateRef.current.rows)
+          .filter(([, row]) => row.status === "failed" && row.command)
+          .filter(([orderNumber, row]) => {
+            const current = outcome.snapshot?.orders.find((order) => order.orderNumber === orderNumber)?.phase;
+            return Boolean(current && row.fromPhase && current !== row.fromPhase);
+          })
+          .map(([orderNumber]) => orderNumber);
+        clearPendingOperationsForOrders(
+          storage,
+          staffId,
+          store,
+          outcome.snapshot.id,
+          [...new Set([...item.orderNumbers, ...settled])],
+        );
       }
       dispatch({
         type: "saveSucceeded",
@@ -135,7 +152,22 @@ export function BatchDetail({
     if (kind === "conflict") {
       parent.setMessage("");
       rollbackUnsent();
-      dispatch({ type: "saveConflict", seq: item.seq, orderNumbers: item.orderNumbers });
+      const snapshot = !outcome.ok ? outcome.snapshot : undefined;
+      if (snapshot) confirmedVersionRef.current = snapshot.version;
+      const storage = browserPendingStorage();
+      if (storage && snapshot) {
+        const settled = Object.entries(stateRef.current.rows)
+          .filter(([, row]) => row.status === "failed" && row.command)
+          .filter(([orderNumber, row]) => {
+            const current = snapshot.orders.find((order) => order.orderNumber === orderNumber)?.phase;
+            return Boolean(current && row.fromPhase && current !== row.fromPhase);
+          })
+          .map(([orderNumber]) => orderNumber);
+        if (settled.length) {
+          clearPendingOperationsForOrders(storage, staffId, store, snapshot.id, settled);
+        }
+      }
+      dispatch({ type: "saveConflict", seq: item.seq, orderNumbers: item.orderNumbers, snapshot });
       haltRef.current = true;
       return kind;
     }
@@ -313,6 +345,9 @@ export function BatchDetail({
     }
     if (!recoveredRef.current) return;
     recoveredRef.current = false;
+    if (Object.values(stateRef.current.rows).some((row) => row.status === "failed" || row.status === "signedOut" || row.status === "rejected")) {
+      return;
+    }
     startTransition(() => router.refresh());
   }, [parent.uncertain, router]);
 
@@ -330,6 +365,7 @@ export function BatchDetail({
     if (recovered.signedOut) {
       dispatch({ type: "saveStarted", seq, command, orderNumbers, operationId: recovered.operationId });
       dispatch({ type: "saveSignedOut", seq, orderNumbers });
+      parent.setUncertain(false);
       return;
     }
     dispatch({
@@ -339,7 +375,8 @@ export function BatchDetail({
       operationId: recovered.operationId,
       command,
     });
-  }, [parent.recoveredPending]);
+    parent.setUncertain(false);
+  }, [parent]);
 
   const signedOut = Object.values(state.rows).some((row) => row.status === "signedOut");
   const value = {

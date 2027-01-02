@@ -53,7 +53,7 @@ export type BatchDetailEvent =
       snapshot?: BoardSnapshot;
     }
   | { type: "saveSignedOut"; seq: number; orderNumbers: string[] }
-  | { type: "saveConflict"; seq: number; orderNumbers: string[] }
+  | { type: "saveConflict"; seq: number; orderNumbers: string[]; snapshot?: BoardSnapshot }
   | { type: "saveCancelled" }
   | { type: "rollbackQueued"; orderNumbers: string[] }
   | { type: "reviewed"; snapshot: BoardSnapshot; tinted: string[] }
@@ -95,6 +95,29 @@ function rollbackOrders(state: BatchDetailState, orderNumbers: string[]) {
 
 function newerRow(state: BatchDetailState, orderNumbers: string[], seq: number) {
   return orderNumbers.some((orderNumber) => (state.rows[orderNumber]?.seq ?? 0) > seq);
+}
+
+function commandSettled(row: RowSave, snapshot: BoardSnapshot, orderNumber: string) {
+  if (row.status !== "failed" || !row.command) return false;
+  const current = snapshot.orders.find((order) => order.orderNumber === orderNumber)?.phase;
+  if (!current || current === row.fromPhase) return false;
+  const probe = {
+    ...snapshot,
+    orders: snapshot.orders.map((order) =>
+      order.orderNumber === orderNumber ? { ...order, phase: row.fromPhase } : order,
+    ),
+  };
+  const applied = applyOptimisticCommand(probe, row.command);
+  return applied.orders.find((order) => order.orderNumber === orderNumber)?.phase === current;
+}
+
+function settleCommittedFailures(rows: Record<string, RowSave>, snapshot: BoardSnapshot) {
+  const next = { ...rows };
+  for (const [orderNumber, row] of Object.entries(next)) {
+    if (!commandSettled(row, snapshot, orderNumber)) continue;
+    next[orderNumber] = idleRow(snapshot.orders.find((order) => order.orderNumber === orderNumber)?.phase ?? "");
+  }
+  return next;
 }
 
 export function withSavingOptimism(snapshot: BoardSnapshot, rows: Record<string, RowSave>): BoardSnapshot {
@@ -171,19 +194,20 @@ export function batchDetailReducer(state: BatchDetailState, event: BatchDetailEv
           ...state,
           snapshot: event.snapshot,
           confirmed: event.snapshot,
-          rows,
+          rows: settleCommittedFailures(rows, event.snapshot),
           tinted: [],
           dockLocked: true,
         };
       }
+      const settled = settleCommittedFailures(rows, event.snapshot);
       return {
         ...state,
         snapshot: event.snapshot,
         confirmed: event.snapshot,
-        rows,
+        rows: settled,
         tinted: [...new Set([...state.tinted.filter((id) => !event.orderNumbers.includes(id)), ...event.orderNumbers])],
         conflict: false,
-        dockLocked: lockAfter(state, { rows, conflict: false }),
+        dockLocked: lockAfter(state, { rows: settled, conflict: false }),
       };
     }
     case "saveFailed": {
@@ -247,16 +271,19 @@ export function batchDetailReducer(state: BatchDetailState, event: BatchDetailEv
     }
     case "saveConflict": {
       if (newerRow(state, event.orderNumbers, event.seq) && !state.conflict) return state;
+      const confirmed =
+        event.snapshot && event.snapshot.version >= state.confirmed.version ? event.snapshot : state.confirmed;
       const rows = { ...state.rows };
       for (const orderNumber of Object.keys(rows)) {
         rows[orderNumber] = idleRow(
-          state.confirmed.orders.find((order) => order.orderNumber === orderNumber)?.phase ?? "",
+          confirmed.orders.find((order) => order.orderNumber === orderNumber)?.phase ?? "",
         );
       }
       return {
         ...state,
-        snapshot: state.confirmed,
-        rows,
+        snapshot: confirmed,
+        confirmed,
+        rows: settleCommittedFailures(rows, confirmed),
         conflict: true,
         dockLocked: true,
         tinted: [],
