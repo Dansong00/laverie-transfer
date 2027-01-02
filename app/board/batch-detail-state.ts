@@ -97,29 +97,6 @@ function newerRow(state: BatchDetailState, orderNumbers: string[], seq: number) 
   return orderNumbers.some((orderNumber) => (state.rows[orderNumber]?.seq ?? 0) > seq);
 }
 
-function commandSettled(row: RowSave, snapshot: BoardSnapshot, orderNumber: string) {
-  if (row.status !== "failed" || !row.command) return false;
-  const current = snapshot.orders.find((order) => order.orderNumber === orderNumber)?.phase;
-  if (!current || current === row.fromPhase) return false;
-  const probe = {
-    ...snapshot,
-    orders: snapshot.orders.map((order) =>
-      order.orderNumber === orderNumber ? { ...order, phase: row.fromPhase } : order,
-    ),
-  };
-  const applied = applyOptimisticCommand(probe, row.command);
-  return applied.orders.find((order) => order.orderNumber === orderNumber)?.phase === current;
-}
-
-function settleCommittedFailures(rows: Record<string, RowSave>, snapshot: BoardSnapshot) {
-  const next = { ...rows };
-  for (const [orderNumber, row] of Object.entries(next)) {
-    if (!commandSettled(row, snapshot, orderNumber)) continue;
-    next[orderNumber] = idleRow(snapshot.orders.find((order) => order.orderNumber === orderNumber)?.phase ?? "");
-  }
-  return next;
-}
-
 export function withSavingOptimism(snapshot: BoardSnapshot, rows: Record<string, RowSave>): BoardSnapshot {
   const pending = Object.values(rows)
     .filter((row) => row.status === "saving" && row.command)
@@ -194,20 +171,19 @@ export function batchDetailReducer(state: BatchDetailState, event: BatchDetailEv
           ...state,
           snapshot: event.snapshot,
           confirmed: event.snapshot,
-          rows: settleCommittedFailures(rows, event.snapshot),
+          rows,
           tinted: [],
           dockLocked: true,
         };
       }
-      const settled = settleCommittedFailures(rows, event.snapshot);
       return {
         ...state,
         snapshot: event.snapshot,
         confirmed: event.snapshot,
-        rows: settled,
+        rows,
         tinted: [...new Set([...state.tinted.filter((id) => !event.orderNumbers.includes(id)), ...event.orderNumbers])],
         conflict: false,
-        dockLocked: lockAfter(state, { rows: settled, conflict: false }),
+        dockLocked: lockAfter(state, { rows, conflict: false }),
       };
     }
     case "saveFailed": {
@@ -283,7 +259,7 @@ export function batchDetailReducer(state: BatchDetailState, event: BatchDetailEv
         ...state,
         snapshot: confirmed,
         confirmed,
-        rows: settleCommittedFailures(rows, confirmed),
+        rows,
         conflict: true,
         dockLocked: true,
         tinted: [],

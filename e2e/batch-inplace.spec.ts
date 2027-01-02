@@ -953,6 +953,104 @@ test("Check pending change on the board list only runs the read-only check", asy
   }
 });
 
+test("a multi-order dock failure stays unresolved after a later single-order save", async ({ page, context }) => {
+  const pool = createSafeTestPool();
+  const ids: string[] = [];
+  const tickets = ["TSOH811", "TSOH812", "TSOH813"];
+  try {
+    await signIn(context, pool, ids, "+12125550242");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await startProcessing(page, tickets[1]);
+    await startProcessing(page, tickets[2]);
+    await page.route("**/api/batches**", (route) => route.abort());
+    const dockLabel = t("en", "boardMarkRemainingReady", { count: 3 });
+    await page.locator(".dock-pin").getByRole("button", { name: dockLabel, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: dockLabel, exact: true }).click();
+    await expect(page.getByText(en.notSaved)).toHaveCount(3);
+    await page.unroute("**/api/batches**");
+    await markReady(page, tickets[2]);
+    expect((await pendingBatchKeys(page)).length).toBeGreaterThan(0);
+
+    await page.reload();
+    await expect(page.locator("h1.flow-title")).toHaveText(batchId);
+    await expect(page.locator(`[data-order="${tickets[0]}"]`)).toHaveAttribute("data-save", "failed");
+    await expect(page.locator(`[data-order="${tickets[1]}"]`)).toHaveAttribute("data-save", "failed");
+    await expect(page.locator(`[data-order="${tickets[2]}"]`)).toHaveAttribute("data-save", "failed");
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toHaveCount(3);
+    const rows = await pool.query(
+      "select order_number, phase from batch_orders where batch_id=$1 and order_number = any($2::text[]) order by order_number",
+      [batchId, tickets],
+    );
+    expect(rows.rows.find((row) => row.order_number === tickets[0])?.phase).toBe("processing");
+    expect(rows.rows.find((row) => row.order_number === tickets[1])?.phase).toBe("processing");
+    expect(rows.rows.find((row) => row.order_number === tickets[2])?.phase).toBe("ready_for_return");
+  } finally {
+    await page.unroute("**/api/batches**");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
+test("a lost step-back stays stored after a conflict snapshot and reload", async ({ browser, page, context }) => {
+  const pool = createSafeTestPool();
+  const other = await browser.newContext({ baseURL: "http://127.0.0.1:3000" });
+  const ids: string[] = [];
+  const tickets = ["TSOH821", "TSOH822", "TSOH823"];
+  try {
+    await signIn(context, pool, ids, "+12125550243");
+    await signIn(other, pool, ids, "+12125550244");
+    const batchId = await seedReceivedBatch(context, pool, tickets);
+    await openBatch(page, batchId);
+    await startProcessing(page, tickets[0]);
+    await startProcessing(page, tickets[1]);
+    await page.route("**/api/batches**", (route) => route.abort());
+    await page.locator("button.order-row").filter({ hasText: tickets[0] }).click();
+    await page.getByRole("button", { name: en.moreOrderActions }).click();
+    await page.getByRole("menuitem", { name: en.boardBackToReceived }).click();
+    await page.getByRole("button", { name: en.reasonMislabeled }).click();
+    await page.getByRole("button", { name: en.moveBack }).click();
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await page.unroute("**/api/batches**");
+    expect(await pendingBatchKeys(page)).toHaveLength(1);
+
+    const version = await pool.query("select version from batches where id=$1", [batchId]);
+    expect((await other.request.post("/api/batches", {
+      data: {
+        kind: "runAction",
+        action: "markReady",
+        origin: "soho",
+        store: "east_village",
+        batchId,
+        expectedVersion: version.rows[0].version,
+        orderKeys: [{ storeId: "soho", orderNumber: tickets[0] }],
+        operationId: randomUUID(),
+      },
+    })).ok()).toBeTruthy();
+
+    await page.locator("button.order-row").filter({ hasText: tickets[1] }).click();
+    await page.getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: en.boardMarkReady, exact: true }).click();
+    await expect(page.getByText(en.boardSomeoneElseChanged)).toBeVisible();
+    expect(await pendingBatchKeys(page)).toHaveLength(1);
+
+    await page.reload();
+    await expect(page.locator("h1.flow-title")).toHaveText(batchId);
+    await expect(page.getByText(en.notSaved)).toBeVisible();
+    await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toBeVisible();
+    expect(await pendingBatchKeys(page)).toHaveLength(1);
+    const row = await pool.query(
+      "select phase from batch_orders where batch_id=$1 and order_number=$2",
+      [batchId, tickets[0]],
+    );
+    expect(row.rows[0]?.phase).toBe("ready_for_return");
+  } finally {
+    await other.close();
+    await page.unroute("**/api/batches**");
+    await cleanTransfers(pool, ids, tickets);
+  }
+});
+
 test("a committed lost save is cleared from Not saved after a later snapshot", async ({ page, context }) => {
   const pool = createSafeTestPool();
   const ids: string[] = [];
