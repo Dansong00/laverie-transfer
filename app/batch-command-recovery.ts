@@ -93,8 +93,17 @@ function readPendingByOperationId(
   const recovered = recoverPendingOperations(storage, pendingBatchPrefix(staffId, origin, slot), now);
   if (recovered.corruptKeys.includes(key)) return { status: "corrupt" as const, key };
   const match = recovered.pending.find((item) => item.key === key);
-  if (!match) return { status: "missing" as const, key };
-  return { status: "ok" as const, key: match.key, raw: match.raw, command: match.command };
+  if (match) return { status: "ok" as const, key: match.key, raw: match.raw, command: match.command };
+
+  const storePrefix = pendingStorePrefix(staffId, origin);
+  const scoped = recoverPendingOperations(storage, storePrefix, now);
+  const suffix = ":" + operationId;
+  if (scoped.corruptKeys.some((item) => item.endsWith(suffix))) {
+    return { status: "corrupt" as const, key };
+  }
+  const found = scoped.pending.find((item) => item.key.endsWith(suffix));
+  if (!found) return { status: "missing" as const, key };
+  return { status: "ok" as const, key: found.key, raw: found.raw, command: found.command };
 }
 
 export function preparePendingSubmit(input: {

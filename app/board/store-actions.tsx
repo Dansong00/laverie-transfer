@@ -19,6 +19,8 @@ import type { BatchDetailState } from "./batch-detail-state";
 type BoardChangeApi = ReturnType<typeof useBatchChange> & {
   locale: Locale;
   dockLocked: boolean;
+  signedOut: boolean;
+  signInAgain: () => void;
   detail: BatchDetailState | null;
   runCommand: (change: BatchChange, options?: BatchSubmitOptions) => Promise<BatchSubmitResult>;
   retryRow: (orderNumber: string) => Promise<void>;
@@ -42,6 +44,8 @@ export function BoardChanges({ staffId, store, children, locale, batchId, replay
     ...changes,
     locale,
     dockLocked: false,
+    signedOut: false,
+    signInAgain: () => undefined,
     detail: null,
     runCommand: (change, options) => changes.submit(change, false, Boolean(batchId), options),
     retryRow: async () => undefined,
@@ -76,7 +80,7 @@ type ConfirmOrder = { number: string; name: string; phase: string };
 export function StoreButton({ command, label, outline = false, className = "", prompt, orders }: {
   command: StoreAction; label: string; outline?: boolean; className?: string; prompt?: string; orders?: ConfirmOrder[];
 }) {
-  const { locale, runCommand, uncertain, busy, dockLocked } = useBoardChanges();
+  const { locale, runCommand, uncertain, busy, dockLocked, signedOut, signInAgain } = useBoardChanges();
   const [locked, setLocked] = useState<null | {
     command: StoreAction;
     label: string;
@@ -87,7 +91,13 @@ export function StoreButton({ command, label, outline = false, className = "", p
   const livePrompt = prompt ?? t(locale, "boardConfirmAction", { action: label, id: command.batchId });
   const dialog = locked && commandIdentity(locked.command) === commandIdentity(command) ? locked : null;
   return <>
-    <button className={`${outline ? "btn btn-outline" : "btn"} ${className}`.trim()} type="button" disabled={disabled} onClick={() => setLocked({ command, label, prompt: livePrompt, orders })}>{label}</button>
+    <button className={`${outline ? "btn btn-outline" : "btn"} ${className}`.trim()} type="button" disabled={disabled} onClick={() => {
+      if (signedOut) {
+        signInAgain();
+        return;
+      }
+      setLocked({ command, label, prompt: livePrompt, orders });
+    }}>{label}</button>
     {dialog && <ConfirmSheet open title={dialog.label} prompt={dialog.prompt}
       disabled={disabled} cancelLabel={t(locale, "cancel")} onClose={() => setLocked(null)}
       onConfirm={() => { if (!disabled) void runCommand(dialog.command); }}>
@@ -106,14 +116,20 @@ export function StoreButton({ command, label, outline = false, className = "", p
 export function TravelCorrection({ command, label }: {
   command: Omit<Extract<PhaseCorrection, { kind: "correctTravelPhase" }>, "reason">; label: string;
 }) {
-  const { locale, uncertain, busy, dockLocked, runCommand } = useBoardChanges();
+  const { locale, uncertain, busy, dockLocked, signedOut, signInAgain, runCommand } = useBoardChanges();
   const [locked, setLocked] = useState<null | {
     command: Omit<Extract<PhaseCorrection, { kind: "correctTravelPhase" }>, "reason">;
     label: string;
   }>(null);
   const dialog = locked && commandIdentity(locked.command) === commandIdentity(command) ? locked : null;
   return <>
-    <button className="btn btn-outline" disabled={uncertain || busy || dockLocked} onClick={() => setLocked({ command, label })}>{label}</button>
+    <button className="btn btn-outline" disabled={uncertain || busy || dockLocked} onClick={() => {
+      if (signedOut) {
+        signInAgain();
+        return;
+      }
+      setLocked({ command, label });
+    }}>{label}</button>
     {dialog && <StepBackSheet locale={locale} title={dialog.label} description={t(locale, "boardConfirmAction", { action: dialog.label, id: dialog.command.batchId })}
       disabled={uncertain || busy || dockLocked} onClose={() => setLocked(null)} onSave={reason => { const current = dialog.command; setLocked(null); void runCommand({ ...current, reason }); }} />}
   </>;

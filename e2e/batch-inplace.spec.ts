@@ -425,14 +425,23 @@ test("a signed-out row offers Sign in again and no Retry", async ({ page, contex
     await expect(page.getByText(en.boardSignedOut)).toBeVisible();
     await expect(page.getByRole("button", { name: en.boardSignInAgain, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: en.retrySave, exact: true })).toHaveCount(0);
+    await expect(page.locator(".dock-pin .btn")).toBeEnabled();
     await page.screenshot({ path: artifacts + "/signed-out-390.png" });
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/batches") posts.push(request.url());
+    });
+    await page.locator(".dock-pin .btn").click();
+    await expect(page).toHaveURL(/\/\?next=/);
+    expect(new URL(page.url()).searchParams.get("next")).toBe("/board?store=east_village&batch=" + batchId);
+    expect(posts).toEqual([]);
   } finally {
     await page.unroute("**/api/batches");
     await cleanTransfers(pool, ids, tickets);
   }
 });
 
-test("a cancelled batch shows the banner and keeps the dock locked", async ({ page, context }) => {
+test("a cancelled batch shows the banner and hides every order action", async ({ page, context }) => {
   const pool = createSafeTestPool();
   const ids: string[] = [];
   const tickets = ["TSOH601", "TSOH602", "TSOH603"];
@@ -453,7 +462,14 @@ test("a cancelled batch shows the banner and keeps the dock locked", async ({ pa
     await expect(page.locator(".batch-journey")).toHaveCount(0);
     await expect(page.locator(".lock-line")).toHaveCount(0);
     await expect(page.getByRole("link", { name: en.boardBackToBoard, exact: true })).toBeVisible();
-    await expect(page.locator(".dock-pin .btn")).toBeDisabled();
+    await expect(page.locator(".dock-pin")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: t("en", "boardStartProcessingMany", { count: 2 }), exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: t("en", "boardMarkRemainingReady", { count: 1 }), exact: true })).toHaveCount(0);
+    await expect(page.locator(".order-row")).toHaveCount(3);
+    await page.locator("button.order-row").filter({ hasText: tickets[1] }).click();
+    await expect(page.getByRole("button", { name: en.boardStartProcessing, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: en.boardMarkReady, exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: en.close, exact: true }).click();
     await page.screenshot({ path: artifacts + "/batch-cancelled-390.png" });
   } finally {
     await page.unroute("**/api/batches");

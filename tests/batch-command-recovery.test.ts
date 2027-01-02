@@ -342,6 +342,35 @@ test("recovery and submission pick the same operation when creation and transfer
   expect(submitted.body).toBe(recovered.raw);
 });
 
+test("a create-page retry finds the recovered transfer in its original batch slot", () => {
+  const storage = memoryStorage();
+  persistOutgoingChange(
+    storage,
+    "planned-batch:staff-1:soho:SOHO-B002:op-send",
+    JSON.stringify({ operationId: "op-send", kind: "runAction", action: "send", batchId: "SOHO-B002" }),
+  );
+  const recovered = recoverScopedPending({
+    storage,
+    staffId: "staff-1",
+    origin: "soho",
+    batchId: "new",
+  });
+  expect(recovered.status).toBe("pending");
+  if (recovered.status !== "pending") return;
+  const retry = preparePendingSubmit({
+    storage,
+    staffId: "staff-1",
+    origin: "soho",
+    batchId: "new",
+    operationId: "op-send",
+    retry: true,
+  });
+  expect(retry.ok).toBe(true);
+  if (!retry.ok) return;
+  expect(retry.key).toBe(recovered.key);
+  expect(retry.body).toBe(recovered.raw);
+});
+
 test("a retry without an operation id is refused", () => {
   const storage = memoryStorage();
   persistOutgoingChange(

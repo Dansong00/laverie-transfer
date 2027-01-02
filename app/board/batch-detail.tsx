@@ -199,6 +199,10 @@ export function BatchDetail({
   }
 
   async function runCommand(command: BatchChange) {
+    if (Object.values(stateRef.current.rows).some((row) => row.status === "signedOut")) {
+      signInAgain();
+      return { ok: false as const };
+    }
     if (haltRef.current || stateRef.current.conflict || stateRef.current.cancelled) {
       return { ok: false as const };
     }
@@ -289,9 +293,12 @@ export function BatchDetail({
     startTransition(() => router.refresh());
   }, [parent.uncertain, router]);
 
+  const signedOut = Object.values(state.rows).some((row) => row.status === "signedOut");
   const value = {
     ...parent,
     dockLocked: state.dockLocked || state.conflict || state.cancelled,
+    signedOut,
+    signInAgain,
     detail: state,
     runCommand,
     retryRow,
@@ -302,7 +309,8 @@ export function BatchDetail({
   const snapshot = state.snapshot;
   const origin = asStore(snapshot.origin);
   const destination = asStore(snapshot.destination);
-  const atDestination = destination === store && !snapshot.cancelledAt;
+  const cancelled = state.cancelled || Boolean(snapshot.cancelledAt);
+  const atDestination = destination === store && !cancelled;
   const command = { kind: "runAction" as const, origin, store, batchId: snapshot.id, expectedVersion: snapshot.version };
   const waiting = snapshot.orders
     .filter((order) => order.active && order.phase === "received")
@@ -314,13 +322,12 @@ export function BatchDetail({
   const travel = snapshot.travel;
   const canCorrectTravel =
     admin &&
-    !snapshot.cancelledAt &&
+    !cancelled &&
     (travel === "sent" || travel === "received") &&
     snapshot.orders.every((order) => order.active && order.phase === travel);
   const section = snapshot.section;
   const canCheck = atDestination && !!section && section !== "returning" && section !== "recently_returned";
   const destinationName = stores[destination];
-  const cancelled = state.cancelled || Boolean(snapshot.cancelledAt);
   const chipPhase = cancelled ? null : snapshot.displayPhase ?? section;
   const listed = snapshot.orders.map((order) => ({
     number: order.orderNumber,
@@ -332,7 +339,7 @@ export function BatchDetail({
     phase: order.phase,
   }));
   let dock: { node: ReactNode } | null = null;
-  if (atDestination && section === "arriving") {
+  if (!cancelled && atDestination && section === "arriving") {
     dock = { node: <StoreButton className="dock-btn" label={t(locale, "boardMarkBatchReceived")} prompt={t(locale, "boardReceiveAll", { count: snapshot.total, batch: snapshot.id, store: stores[store] })} orders={listed} command={{ ...command, action: "receive" }} /> };
   } else if (atDestination && processing.length > 0) {
     dock = { node: <StoreButton className="dock-btn" label={t(locale, "boardMarkRemainingReady", { count: processing.length })} command={{ ...command, action: "markReady", orderKeys: processing }} /> };
@@ -343,7 +350,7 @@ export function BatchDetail({
   } else if (store === origin && section === "returning") {
     dock = { node: <StoreButton className="dock-btn" label={t(locale, "boardAcknowledgeReturn")} command={{ ...command, action: "acknowledgeReturn" }} /> };
   }
-  const hint = atDestination && snapshot.total > 0 && (section === "received" || section === "processing")
+  const hint = !cancelled && atDestination && snapshot.total > 0 && (section === "received" || section === "processing")
     ? t(locale, "boardSendReturnHint", { total: snapshot.total }) : "";
   const firstReady = snapshot.orders.find((order) => order.phase === "ready_for_return")?.orderNumber;
   const history = snapshot.history;
@@ -387,9 +394,9 @@ export function BatchDetail({
       {snapshot.contentsChanged && <div className="banner banner-warn" role="alert">{t(locale, "contentsChanged")}</div>}
       <div className="card ords">
         <h2 className="group-label">{t(locale, "boardOrders")}</h2>
-        {snapshot.orders.length && !snapshot.cancelledAt ? snapshot.orders.map((order) => {
+        {snapshot.orders.length ? snapshot.orders.map((order) => {
           const phase = order.phase;
-          const editable = atDestination && order.active;
+          const editable = atDestination && order.active && !cancelled;
           const orderKey = { storeId: origin, orderNumber: order.orderNumber };
           const action = phase === "received" ? "startProcessing" : "markReady";
           const orderHistory = historyByOrder.get(order.orderNumber) ?? [];
@@ -420,7 +427,7 @@ export function BatchDetail({
           </OrderSheet>;
         }) : <p className="empty-group">{t(locale, "boardNoRemainingSentence")}</p>}
       </div>
-      {(canCheck || canCorrectTravel || (atDestination && waiting.length > 1 && processing.length > 0)) && <div className="btn-row secondary-actions">
+      {!cancelled && (canCheck || canCorrectTravel || (atDestination && waiting.length > 1 && processing.length > 0)) && <div className="btn-row secondary-actions">
         {atDestination && waiting.length > 1 && processing.length > 0 && <StoreButton outline label={t(locale, "boardStartProcessingMany", { count: waiting.length })} command={{ ...command, action: "startProcessing", orderKeys: waiting }} />}
         {canCheck && <Link className="btn btn-outline" href={`/orders?store=${store}&contents=${encodeURIComponent(snapshot.id)}`}>{t(locale, "boardCheckSent")}</Link>}
         {canCorrectTravel && <TravelCorrection key={snapshot.version} command={{ ...correction, kind: "correctTravelPhase" }}
