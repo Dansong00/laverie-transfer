@@ -70,7 +70,8 @@ export function SignIn({ locale }: { locale: Locale }) {
   function verify() {
     start(async () => {
       try {
-        const error = await verifyCode(phone, code);
+        const next = new URLSearchParams(window.location.search).get("next") ?? undefined;
+        const error = await verifyCode(phone, code, next);
         if (error) setMessage(error);
       } catch (error) {
         if (isNextRedirect(error)) return;

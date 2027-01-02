@@ -75,11 +75,17 @@ a.order-row, button.order-row { grid-template-columns: auto minmax(0,1fr) max-co
 @media (prefers-reduced-motion: reduce) {
   .batch-screen .ord-wrap.is-tinted { animation: none; }
 }
-.row-saving, .row-failed {
+.row-saving {
   color: hsl(var(--muted-foreground));
   font-size: 13px;
   font-weight: 500;
 }
+.row-failed, .row-reject {
+  color: #C2410C;
+  font-size: 13px;
+  font-weight: 600;
+}
+.batch-screen .row-reject { margin: 0 16px 8px; }
 .row-retry, .conflict-review {
   min-height: 44px;
   padding: 0 12px;
@@ -102,9 +108,14 @@ a.order-row, button.order-row { grid-template-columns: auto minmax(0,1fr) max-co
 }
 .conflict-banner p {
   margin: 0;
+  min-width: 0;
   color: #171717;
   font-size: 15px;
   font-weight: 600;
+}
+.conflict-banner .conflict-review {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .history-card .handoff-step { grid-column: 2 / -1; min-width: 0; }
 .handoff-step summary { cursor: pointer; }

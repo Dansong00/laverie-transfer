@@ -109,7 +109,7 @@ export function Planner({ eligibleNumbers, locale, staffId, origin, storeName, c
         </ConfirmSheet>
       )}
       {message && <p className="banner banner-warn" role="status">{message}</p>}
-      {uncertain && <button className="btn btn-outline" disabled={busy} onClick={() => void submit()}>{t(locale, "checkPending")}</button>}
+      {uncertain && <button className="btn btn-outline" disabled={busy} onClick={() => void submit(undefined, true)}>{t(locale, "checkPending")}</button>}
       {message && !uncertain && <button className="btn btn-outline" onClick={() => { startTransition(() => { router.refresh(); }); }}>{t(locale, "ordersRefresh")}</button>}
     </>
   );
